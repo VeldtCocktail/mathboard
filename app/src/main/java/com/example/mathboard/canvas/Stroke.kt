@@ -53,11 +53,14 @@ data class Stroke(
         }
     }
 
+    // The lazies below are PUBLICATION (not NONE) because the image exporter reads `bounds`
+    // from a background thread while the UI thread may be reading it too. That is harmless:
+    // the value is computed from immutable points, so at worst it is computed twice.
     val startTime: Long get() = points.first().timestamp
     val endTime: Long get() = points.last().timestamp
 
     /** The arrow geometry, or null for freehand strokes. */
-    val arrow: ArrowShape? by lazy(LazyThreadSafetyMode.NONE) {
+    val arrow: ArrowShape? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (kind == StrokeKind.Arrow) ArrowShape.fromPoints(points) else null
     }
 
@@ -67,7 +70,7 @@ data class Stroke(
      * Computed once, on first use. Quadratic curves never leave the convex hull of their
      * control points, so the raw points are enough.
      */
-    val bounds: Rect by lazy(LazyThreadSafetyMode.NONE) {
+    val bounds: Rect by lazy(LazyThreadSafetyMode.PUBLICATION) {
         var left = Float.POSITIVE_INFINITY
         var top = Float.POSITIVE_INFINITY
         var right = Float.NEGATIVE_INFINITY
@@ -84,7 +87,8 @@ data class Stroke(
 
     /**
      * Path in world coordinates, built once and cached so we don't rebuild every committed
-     * stroke on every frame. Main thread only (hence no locking).
+     * stroke on every frame. Main thread only (hence no locking): background work such as
+     * image export builds its own paths instead of using this one.
      */
     val path: Path by lazy(LazyThreadSafetyMode.NONE) {
         Path().apply {
@@ -97,7 +101,7 @@ data class Stroke(
      * The inked geometry as polylines (world coordinates), for hit-testing by the eraser.
      * Freehand is one polyline through the raw points; an arrow is its shaft plus its head.
      */
-    val hitPolylines: List<List<Offset>> by lazy(LazyThreadSafetyMode.NONE) {
+    val hitPolylines: List<List<Offset>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
         arrow?.hitPolylines(width) ?: listOf(points.map { Offset(it.x, it.y) })
     }
 }

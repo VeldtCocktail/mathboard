@@ -1,4 +1,4 @@
-# Architecture (Phase 2)
+# Architecture (Phase 3)
 
 ## Data flow
 
@@ -30,8 +30,8 @@ Panning and zooming only replace the matrix; strokes are never modified.
 |---|---|
 | `canvas` | `Stroke`/`StrokePoint`/`StrokeKind`, `ArrowShape`, `StrokeHistory`, `Viewport`, `LiveStroke`, `CanvasInputHandler`, `GridBackground`, `WhiteboardCanvas` |
 | `tools` | `ToolType`, `ToolSettings`, `PenPalette`, `StrokeEraser`, geometry helpers |
-| `export` | `BoardDocument`/`BoardInfo`, `BoardJson` (format), `BoardStore` (files) |
-| `ui` | `MainActivity`, `AppViewModel`, `BoardSession`, `AppRoot`, `BoardListScreen`, `BoardScreen`, `BoardToolbar`, `ColorControls`, theme |
+| `export` | `BoardDocument`/`BoardInfo`, `BoardJson` (format), `BoardStore` (files), `BoardImageRenderer` (bitmap), `ImageSaver` (gallery/share), `ExportNames` |
+| `ui` | `MainActivity`, `AppViewModel`, `BoardSession`, `ExportController`, `AppRoot`, `BoardListScreen`, `BoardScreen`, `BoardToolbar`, `ColorControls`, `ExportDialog`, theme |
 
 `canvas` and `tools` depend on each other (the input handler uses tools; the eraser uses
 strokes). They are one module, so this is harmless, but keep new code from growing the cycle.
@@ -81,6 +81,35 @@ app goes to the background (`MainActivity.onStop`), and when you leave a board. 
 saved at the next of those. All disk I/O runs on one background thread, in order. If a save
 fails, "Not saved" appears in the top bar and the next trigger retries.
 
+## Image export
+
+```
+BoardScreen ─ Export dialog ─▶ ExportController ─▶ BoardImageRenderer.render()   (Dispatchers.Default)
+                                      │                     │ Bitmap
+                                      │                     ▼
+                                      ├─▶ ImageSaver.saveToGallery()  (MediaStore, Dispatchers.IO)
+                                      └─▶ ImageSaver.writeToCache() ─▶ share sheet (FileProvider)
+```
+
+- **Full bounds:** the image rectangle is the union of every stroke's bounds (which include half
+  the line width and the arrowhead) plus a 24-unit margin. What is on screen is irrelevant.
+- **Same pixels as the screen:** the renderer reuses `addSmoothedStroke` / `addArrow`, so exported
+  strokes have exactly the on-screen shape. It builds its own paths because a stroke's cached
+  `Path` belongs to the UI thread.
+- **Size:** 1 world unit = 1 px (what you saw at 100% zoom). Small drawings are scaled up so the long
+  side is at least 1024 px, and huge ones are scaled down to at most 8192 px on the long side and
+  16 megapixels in total, so the bitmap fits in memory. The dialog shows the final size.
+- **Background:** *White* fills the bitmap first; *Transparent* leaves the alpha channel empty.
+- **Gallery (MediaStore):** Android 10+ writes to Pictures/MathBoard with no permission, using
+  `IS_PENDING` so the gallery never shows a half-written file. Android 8-9 needs
+  `WRITE_EXTERNAL_STORAGE` (declared with `maxSdkVersion="28"`, requested at runtime only when
+  needed) and saves to the root of Pictures. A failed write deletes its MediaStore row.
+- **Share:** the PNG is written to `cache/exports/` and exposed through a `FileProvider`
+  (`res/xml/file_paths.xml` limits it to that folder). Files older than a day are removed.
+- **Snapshot:** the stroke list is immutable, so drawing while an export runs can't change the image.
+  `ExportController` lives in `AppViewModel`, so leaving the board doesn't cancel an export.
+  A progress spinner shows while it works; one export runs at a time.
+
 ## Known limitations
 
 - Hover events are not delivered by `pointerInteropFilter`, so palm rejection is time-based.
@@ -88,5 +117,7 @@ fails, "Not saved" appears in the top bar and the next trigger retries.
 - The live stroke path is rebuilt per sample; make it incremental if very long strokes lag.
 - Starting a pan at the very screen edge can trigger the system back gesture.
 - Undo history and toolbar selection are not saved; strokes, name and view are.
+- Exported images contain strokes only (no grid). The export size is automatic; there is no resolution picker yet.
+- On Android 8-9 the gallery image lands in Pictures rather than a MathBoard subfolder.
 - Saving rewrites the whole board file; very large boards (tens of MB) would want incremental saving.
 - The project has not been compiled by its author; report any build errors.

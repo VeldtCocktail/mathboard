@@ -31,7 +31,8 @@ class BoardSession(
     private val onEdited: () -> Unit,
 ) {
     val id: String = document.id
-    private val name: String = document.name
+    /** The board's display name; also used to name exported images. */
+    val name: String = document.name
     private val createdAt: Long = document.createdAt
     private var lastEditedAt: Long = document.modifiedAt
 

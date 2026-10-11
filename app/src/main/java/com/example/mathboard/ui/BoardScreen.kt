@@ -1,5 +1,11 @@
 package com.example.mathboard.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -13,6 +19,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -26,29 +35,66 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.mathboard.R
 import com.example.mathboard.canvas.InteractionMode
 import com.example.mathboard.canvas.WhiteboardCanvas
+import com.example.mathboard.export.ImageBackground
 import com.example.mathboard.tools.ToolSettings
 
 /**
- * The whiteboard with a floating top bar (back, Draw checkbox, undo, redo, clear) and a
- * floating bottom toolbar (tools, color, width).
+ * The whiteboard with a floating top bar (back, Draw checkbox, undo, redo, more) and a
+ * floating bottom toolbar (tools, color, width). "More" holds Export as image and Clear canvas.
  */
 @Composable
 fun BoardScreen(
     session: BoardSession,
     settings: ToolSettings,
+    exporter: ExportController,
     saveFailed: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val board = session.board
+    val context = LocalContext.current
     var confirmClear by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
+
+    // Android 8 and 9 need a runtime permission to write to the gallery; 10+ needs none.
+    // When it has to be asked for, remember which background the user chose meanwhile.
+    var pendingSave by remember { mutableStateOf<ImageBackground?>(null) }
+
+    fun saveToGallery(background: ImageBackground) =
+        exporter.saveToGallery(board.strokes, session.name, background)
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val background = pendingSave
+        pendingSave = null
+        if (granted && background != null) {
+            saveToGallery(background)
+        } else if (!granted) {
+            Toast.makeText(context, R.string.export_permission_denied, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun requestSave(background: ImageBackground) {
+        val needsPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            pendingSave = background
+            permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            saveToGallery(background)
+        }
+    }
 
     Box(modifier = modifier.fillMaxSize()) {
         WhiteboardCanvas(
@@ -66,11 +112,12 @@ fun BoardScreen(
             },
             canUndo = board.canUndo,
             canRedo = board.canRedo,
-            canClear = board.strokes.isNotEmpty(),
+            hasStrokes = board.strokes.isNotEmpty(),
             saveFailed = saveFailed,
             onBack = onBack,
             onUndo = session::undo,
             onRedo = session::redo,
+            onExport = { showExport = true },
             onClear = { confirmClear = true },
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -85,6 +132,19 @@ fun BoardScreen(
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(12.dp),
+        )
+
+        if (exporter.busy) {
+            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+        }
+    }
+
+    if (showExport) {
+        ExportDialog(
+            strokes = board.strokes,
+            onSave = { showExport = false; requestSave(it) },
+            onShare = { showExport = false; exporter.share(board.strokes, session.name, it) },
+            onDismiss = { showExport = false },
         )
     }
 
@@ -113,14 +173,17 @@ private fun BoardTopBar(
     onDrawingChange: (Boolean) -> Unit,
     canUndo: Boolean,
     canRedo: Boolean,
-    canClear: Boolean,
+    hasStrokes: Boolean,
     saveFailed: Boolean,
     onBack: () -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
+    onExport: () -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -156,8 +219,23 @@ private fun BoardTopBar(
             IconButton(onClick = onRedo, enabled = canRedo) {
                 Icon(painterResource(R.drawable.ic_redo), stringResource(R.string.redo))
             }
-            IconButton(onClick = onClear, enabled = canClear) {
-                Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.clear_canvas))
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(painterResource(R.drawable.ic_more), stringResource(R.string.more_actions))
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    // Both need something on the board to act on.
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.export_as_image)) },
+                        enabled = hasStrokes,
+                        onClick = { menuOpen = false; onExport() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.clear_canvas)) },
+                        enabled = hasStrokes,
+                        onClick = { menuOpen = false; onClear() },
+                    )
+                }
             }
         }
     }

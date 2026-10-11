@@ -3,7 +3,7 @@
 An Android whiteboard for handwriting and drawing with a stylus, with a focus on mathematics.
 Built with Kotlin and Jetpack Compose.
 
-> **Status:** Phase 2 (tools, colors, persistence). Later phases add export, handwriting
+> **Status:** Phase 3 (image export). Later phases add PDF/SVG export, handwriting
 > recognition and LaTeX. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Features
@@ -21,6 +21,11 @@ Built with Kotlin and Jetpack Compose.
 - **Stroke width** slider (1 to 24 dp) with a live preview
 - **Clear canvas** with a confirmation dialog (and it can still be undone)
 
+**Export (Phase 3)**
+- **More (⋮) → Export as image…** renders the *whole* board (every stroke, not just the visible
+  part) to a PNG with a **white** or **transparent** background
+- **Save to gallery** (Pictures/MathBoard on Android 10+) or **Share** through the share sheet
+
 **Boards and saving (Phase 2)**
 - Boards are saved automatically as JSON files; reopen, rename or delete them from the home screen
 - The view (pan/zoom) is restored when you reopen a board
@@ -31,7 +36,7 @@ Built with Kotlin and Jetpack Compose.
 checked = they use the selected tool; unchecked = one finger pans, two fingers pan and pinch-zoom.
 A real active stylus (and mouse) always uses the selected tool; a stylus with an eraser end always erases.
 
-- Top bar: back to boards, Draw checkbox, undo, redo, clear canvas
+- Top bar: back to boards, Draw checkbox, undo, redo, and a ⋮ menu with Export as image and Clear canvas
 - Bottom toolbar: pen, eraser, arrow (and the curved toggle when Arrow is selected), color, width
 
 ## Requirements
@@ -61,7 +66,7 @@ The format is documented in [docs/FILE_FORMAT.md](docs/FILE_FORMAT.md).
 app/src/main/java/com/example/mathboard/
 ├── canvas/   Stroke model, arrow geometry, viewport, input handling, undo history, canvas composable
 ├── tools/    Tool types and settings, stroke eraser, geometry helpers
-├── export/   Board file formats: JSON reading/writing and the file store (PNG/PDF/SVG will join these)
+├── export/   Board JSON + file store, image rendering (PNG), gallery saving and sharing (PDF/SVG will join these)
 ├── ui/       Activity, app state, board list, board screen, toolbar, theme
 ├── recognition/  (planned)
 └── latex/        (planned)
