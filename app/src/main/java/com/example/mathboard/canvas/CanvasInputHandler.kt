@@ -2,45 +2,62 @@ package com.example.mathboard.canvas
 
 import android.view.MotionEvent
 import androidx.compose.ui.geometry.Offset
+import com.example.mathboard.tools.StrokeEraser
+import com.example.mathboard.tools.ToolType
 import kotlin.math.hypot
 
 /**
- * Turns raw [MotionEvent]s into strokes and viewport changes.
+ * Turns raw [MotionEvent]s into strokes, erasing and viewport changes.
  *
  * Rules:
  *  - A real stylus (and mouse, so desktop/ChromeOS testing works) always **draws**.
+ *    The stylus's eraser end, if it has one, always erases.
  *  - What a *finger* does depends on [mode], which is read once at the start of each
  *    gesture (so toggling mid-gesture never changes the gesture in progress):
  *      - [InteractionMode.Draw]: the finger draws. This is how capacitive ball-tip pens
  *        work, since Android reports them as fingers. Only the first pointer draws;
  *        any additional touches (resting palm, extra fingers) are ignored.
  *      - [InteractionMode.Navigate]: 1 finger pans, 2+ fingers pan and pinch-zoom.
+ *  - "Draws" means "uses the selected tool" ([tool]): pen, arrow or eraser. The tool is
+ *    also latched at the start of the gesture.
  *  - Palm rejection for real styluses: while the stylus is down, finger touches are
  *    ignored. When the stylus lands, any pan in progress is abandoned. A finger that
  *    lands within [palmGraceMillis] after the stylus lifts is ignored for its whole
  *    lifetime, since palms linger. (A ball-tip pen can't be told apart from a palm by
  *    tool type, so this only applies to real styluses.)
- *  - Eraser/unknown tool types are ignored until the tools phase.
  *
  * All callbacks run on the main thread. MotionEvents are recycled by the framework
  * after the call, so nothing here keeps a reference to one.
- *
- * @param mode Current finger behaviour; read at ACTION_DOWN.
  */
 class CanvasInputHandler(
     private val viewport: Viewport,
     private val liveStroke: LiveStroke,
+    private val eraser: StrokeEraser,
+    private val tool: () -> ToolType,
+    private val curvedArrows: () -> Boolean,
+    private val mode: () -> InteractionMode,
     private val penColorArgb: () -> Int,
     private val penWidthPx: () -> Float,
+    private val eraserRadiusPx: Float,
+    private val strokes: () -> List<Stroke>,
     private val onStrokeCompleted: (Stroke) -> Unit,
-    private val mode: () -> InteractionMode,
+    private val onStrokesErased: (Set<String>) -> Unit,
     private val palmGraceMillis: Long = 300L,
 ) {
     /** True if fingers draw for the gesture in progress (latched at ACTION_DOWN). */
     private var fingerDraws = false
 
     /** Pointer id currently drawing (stylus, mouse or, in Draw mode, a finger). */
-    private var stylusPointerId = NO_POINTER
+    private var drawPointerId = NO_POINTER
+
+    /** Whether that pointer is a real stylus/mouse (true) or a finger / ball-tip pen (false). */
+    private var drawerIsRealStylus = false
+
+    /** The tool in use for the current stroke (latched when the stroke begins). */
+    private var activeTool = ToolType.Pen
+
+    /** Previous eraser position, so each sample sweeps a segment and can't skip strokes. */
+    private var lastEraseWorld: Offset? = null
 
     /** Bitmask of pointer ids currently driving pan/zoom. Android ids are 0..31. */
     private var fingerMask = 0
@@ -81,45 +98,57 @@ class CanvasInputHandler(
 
     private fun onPointerDown(event: MotionEvent, index: Int) {
         val id = event.getPointerId(index)
-        val tool = event.getToolType(index)
+        val toolType = event.getToolType(index)
 
         when {
-            isDrawingTool(tool) -> if (stylusPointerId == NO_POINTER) beginStroke(event, index, id)
+            isDrawingTool(toolType) -> if (drawPointerId == NO_POINTER) beginStroke(event, index, id)
 
-            tool == MotionEvent.TOOL_TYPE_FINGER -> {
-                val palm = stylusPointerId != NO_POINTER ||
+            toolType == MotionEvent.TOOL_TYPE_FINGER -> {
+                val palm = drawPointerId != NO_POINTER ||
                     event.eventTime - lastStylusUpTime < palmGraceMillis
                 if (!palm) {
                     fingerMask = fingerMask or (1 shl id)
                     resetBaseline(event, excludeIndex = NO_INDEX)
                 }
             }
-            // TOOL_TYPE_ERASER / UNKNOWN: ignored for now.
+            // TOOL_TYPE_UNKNOWN: ignored.
         }
     }
 
-    private fun isDrawingTool(tool: Int): Boolean =
-        tool == MotionEvent.TOOL_TYPE_STYLUS ||
-            tool == MotionEvent.TOOL_TYPE_MOUSE ||
-            (fingerDraws && tool == MotionEvent.TOOL_TYPE_FINGER)
+    private fun isDrawingTool(toolType: Int): Boolean =
+        toolType == MotionEvent.TOOL_TYPE_STYLUS ||
+            toolType == MotionEvent.TOOL_TYPE_MOUSE ||
+            toolType == MotionEvent.TOOL_TYPE_ERASER ||
+            (fingerDraws && toolType == MotionEvent.TOOL_TYPE_FINGER)
 
     private fun beginStroke(event: MotionEvent, index: Int, id: Int) {
-        stylusPointerId = id
+        val toolType = event.getToolType(index)
+        drawPointerId = id
+        drawerIsRealStylus = toolType != MotionEvent.TOOL_TYPE_FINGER
 
         // Stylus wins: abandon any pan/zoom so resting palms can't move the canvas.
         fingerMask = 0
         baselineValid = false
 
+        activeTool = if (toolType == MotionEvent.TOOL_TYPE_ERASER) ToolType.Eraser else tool()
+        lastEraseWorld = null
+
         // Keep the on-screen width constant regardless of the zoom at draw time.
-        liveStroke.begin(penColorArgb(), penWidthPx() / viewport.scale)
+        val widthWorld = penWidthPx() / viewport.scale
+        when (activeTool) {
+            ToolType.Pen -> liveStroke.begin(StrokeKind.Freehand, penColorArgb(), widthWorld)
+            ToolType.Arrow ->
+                liveStroke.begin(StrokeKind.Arrow, penColorArgb(), widthWorld, curved = curvedArrows())
+            ToolType.Eraser -> eraser.begin()
+        }
         appendPoint(event.getX(index), event.getY(index), event.eventTime, event.getPressure(index))
     }
 
     // ------------------------------------------------------------------- move
 
     private fun onMove(event: MotionEvent) {
-        if (stylusPointerId != NO_POINTER) {
-            val index = event.findPointerIndex(stylusPointerId)
+        if (drawPointerId != NO_POINTER) {
+            val index = event.findPointerIndex(drawPointerId)
             if (index < 0) return
 
             // The system batches samples between frames. Historical samples are the
@@ -140,7 +169,13 @@ class CanvasInputHandler(
 
     private fun appendPoint(x: Float, y: Float, time: Long, pressure: Float) {
         val world = viewport.screenToWorld(x, y)
-        liveStroke.add(StrokePoint(world.x, world.y, time, pressure))
+        if (activeTool == ToolType.Eraser) {
+            val radiusWorld = eraserRadiusPx / viewport.scale
+            eraser.eraseAlong(strokes(), lastEraseWorld ?: world, world, radiusWorld)
+            lastEraseWorld = world
+        } else {
+            liveStroke.add(StrokePoint(world.x, world.y, time, pressure))
+        }
     }
 
     // --------------------------------------------------------------- pointer up
@@ -148,15 +183,26 @@ class CanvasInputHandler(
     private fun onPointerUp(event: MotionEvent, index: Int) {
         val id = event.getPointerId(index)
 
-        if (id == stylusPointerId) {
+        if (id == drawPointerId) {
             appendPoint(event.getX(index), event.getY(index), event.eventTime, event.getPressure(index))
-            liveStroke.finish()?.let(onStrokeCompleted)
-            stylusPointerId = NO_POINTER
-            lastStylusUpTime = event.eventTime
+            finishDrawing()
+            drawPointerId = NO_POINTER
+            // Only a real stylus leaves a palm behind; a ball-tip pen IS the finger.
+            if (drawerIsRealStylus) lastStylusUpTime = event.eventTime
         } else if (fingerMask and (1 shl id) != 0) {
             fingerMask = fingerMask and (1 shl id).inv()
             // Re-baseline from the fingers that remain so the canvas doesn't jump.
             resetBaseline(event, excludeIndex = index)
+        }
+    }
+
+    private fun finishDrawing() {
+        if (activeTool == ToolType.Eraser) {
+            val ids = eraser.finish()
+            lastEraseWorld = null
+            if (ids.isNotEmpty()) onStrokesErased(ids)
+        } else {
+            liveStroke.finish()?.let(onStrokeCompleted)
         }
     }
 
@@ -232,10 +278,12 @@ class CanvasInputHandler(
 
     // ------------------------------------------------------------------ reset
 
-    /** Clears all gesture state and discards any stroke in progress. */
+    /** Clears all gesture state and discards any stroke or erase in progress. */
     private fun reset() {
         liveStroke.discard()
-        stylusPointerId = NO_POINTER
+        eraser.cancel()
+        lastEraseWorld = null
+        drawPointerId = NO_POINTER
         fingerMask = 0
         baselineValid = false
     }

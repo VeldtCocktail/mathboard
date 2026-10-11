@@ -1,6 +1,7 @@
 package com.example.mathboard.canvas
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import java.util.UUID
@@ -21,6 +22,15 @@ data class StrokePoint(
     val pressure: Float = 1f,
 )
 
+/** What a [Stroke]'s points mean. */
+enum class StrokeKind {
+    /** Sampled pen path, drawn as a smoothed curve through all points. */
+    Freehand,
+
+    /** 2 points (start, end) or 3 points (start, control, end); see [ArrowShape]. */
+    Arrow,
+}
+
 /**
  * A finished stroke. Immutable, so it can be shared safely with Compose, the undo
  * history, and later the recognizer and exporters.
@@ -34,18 +44,28 @@ data class Stroke(
     val colorArgb: Int,
     val width: Float,
     val id: String = UUID.randomUUID().toString(),
+    val kind: StrokeKind = StrokeKind.Freehand,
 ) {
     init {
         require(points.isNotEmpty()) { "A stroke needs at least one point" }
+        if (kind == StrokeKind.Arrow) {
+            require(points.size == 2 || points.size == 3) { "An arrow needs 2 or 3 points" }
+        }
     }
 
     val startTime: Long get() = points.first().timestamp
     val endTime: Long get() = points.last().timestamp
 
+    /** The arrow geometry, or null for freehand strokes. */
+    val arrow: ArrowShape? by lazy(LazyThreadSafetyMode.NONE) {
+        if (kind == StrokeKind.Arrow) ArrowShape.fromPoints(points) else null
+    }
+
     /**
-     * World-space bounds including half the stroke width. Used to skip strokes that are
-     * off-screen. Computed once, on first use. Quadratic curves never leave the convex
-     * hull of their control points, so the raw points are enough.
+     * World-space bounds including half the stroke width (and the arrowhead for arrows).
+     * Used to skip strokes that are off-screen and to cheaply reject eraser hits.
+     * Computed once, on first use. Quadratic curves never leave the convex hull of their
+     * control points, so the raw points are enough.
      */
     val bounds: Rect by lazy(LazyThreadSafetyMode.NONE) {
         var left = Float.POSITIVE_INFINITY
@@ -58,15 +78,26 @@ data class Stroke(
             if (p.y < top) top = p.y
             if (p.y > bottom) bottom = p.y
         }
-        val pad = width / 2f
+        val pad = width / 2f + if (kind == StrokeKind.Arrow) arrowHeadLength(width) else 0f
         Rect(left - pad, top - pad, right + pad, bottom + pad)
     }
 
     /**
-     * Smoothed path in world coordinates, built once and cached so we don't rebuild
-     * every committed stroke on every frame. Main thread only (hence no locking).
+     * Path in world coordinates, built once and cached so we don't rebuild every committed
+     * stroke on every frame. Main thread only (hence no locking).
      */
     val path: Path by lazy(LazyThreadSafetyMode.NONE) {
-        Path().apply { addSmoothedStroke(points) }
+        Path().apply {
+            val shape = arrow
+            if (shape != null) addArrow(shape, width) else addSmoothedStroke(points)
+        }
+    }
+
+    /**
+     * The inked geometry as polylines (world coordinates), for hit-testing by the eraser.
+     * Freehand is one polyline through the raw points; an arrow is its shaft plus its head.
+     */
+    val hitPolylines: List<List<Offset>> by lazy(LazyThreadSafetyMode.NONE) {
+        arrow?.hitPolylines(width) ?: listOf(points.map { Offset(it.x, it.y) })
     }
 }

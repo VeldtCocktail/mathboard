@@ -9,6 +9,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 
 /**
+ * A saved camera position: uniform [scale] plus the screen-pixel translation of the world
+ * origin. Enough to restore a board to where the user left it (there is no rotation).
+ */
+data class ViewState(val scale: Float, val translateX: Float, val translateY: Float) {
+    companion object {
+        val Identity = ViewState(1f, 0f, 0f)
+    }
+}
+
+/**
  * The camera over the infinite canvas.
  *
  * Strokes live in *world* coordinates and never change when the user pans or zooms.
@@ -41,6 +51,25 @@ class Viewport(
             matrix.getValues(values)
             return values[Matrix.MSCALE_X]
         }
+
+    /** The current camera position, for saving. */
+    fun snapshot(): ViewState {
+        matrix.getValues(values)
+        return ViewState(values[Matrix.MSCALE_X], values[Matrix.MTRANS_X], values[Matrix.MTRANS_Y])
+    }
+
+    /** Jumps to a saved camera position (scale is clamped to the allowed range). */
+    fun restore(view: ViewState) {
+        if (!view.scale.isFinite() || !view.translateX.isFinite() || !view.translateY.isFinite()) return
+        val s = view.scale.coerceIn(minScale, maxScale)
+        val next = Matrix()
+        next.setScale(s, s)
+        next.postTranslate(view.translateX, view.translateY)
+        val nextInverse = Matrix()
+        if (!next.invert(nextInverse)) return
+        inverse = nextInverse
+        matrix = next
+    }
 
     /** Converts a screen position (e.g. from a MotionEvent) to world coordinates. */
     fun screenToWorld(x: Float, y: Float): Offset {

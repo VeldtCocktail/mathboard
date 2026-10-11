@@ -36,3 +36,21 @@ internal fun Path.addSmoothedStroke(points: List<StrokePoint>) {
         }
     }
 }
+
+/**
+ * Appends an arrow: the shaft (line or curve) and the two strokes of the head.
+ * Drawn with the same round-cap, round-join paint as freehand ink.
+ */
+internal fun Path.addArrow(shape: ArrowShape, width: Float) {
+    moveTo(shape.start.x, shape.start.y)
+    val control = shape.control
+    if (control == null) {
+        lineTo(shape.end.x, shape.end.y)
+    } else {
+        quadraticBezierTo(control.x, control.y, shape.end.x, shape.end.y)
+    }
+    val (left, right) = shape.headWings(width)
+    moveTo(left.x, left.y)
+    lineTo(shape.end.x, shape.end.y)
+    lineTo(right.x, right.y)
+}

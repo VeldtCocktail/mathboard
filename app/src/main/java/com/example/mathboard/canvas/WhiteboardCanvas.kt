@@ -4,8 +4,8 @@ import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -16,59 +16,68 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.mathboard.tools.StrokeEraser
+import com.example.mathboard.tools.ToolSettings
+import androidx.compose.ui.graphics.drawscope.Stroke as DrawStroke
+
+/** Radius of the eraser on screen. Converted to world units per gesture. */
+private val ERASER_RADIUS = 14.dp
 
 /**
  * Full-size infinite whiteboard.
  *
  * Stateless with respect to the document: the caller owns [strokes] and receives new
- * ones through [onStrokeCompleted]. The pan/zoom camera is [viewport]; the stroke being
- * drawn right now is private to this composable.
+ * ones through [onStrokeCompleted] and erased ones through [onStrokesErased]. The
+ * pan/zoom camera is [viewport]; the tool in use comes from [settings]. The stroke being
+ * drawn (or the erase in progress) is private to this composable.
  *
- * Pan/zoom and in-progress drawing only invalidate the *draw* phase, so there is no
- * recomposition while the user writes.
- *
- * @param penWidth Width on screen at the moment of drawing. The stored width is scaled
- *   into world units, so lines don't get fatter just because you were zoomed in.
- * @param mode Whether finger / ball-tip-pen touches draw or navigate the canvas.
+ * Pan/zoom, in-progress drawing and erasing only invalidate the *draw* phase, so there is
+ * no recomposition while the user writes.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun WhiteboardCanvas(
     strokes: List<Stroke>,
     viewport: Viewport,
+    settings: ToolSettings,
     onStrokeCompleted: (Stroke) -> Unit,
+    onStrokesErased: (Set<String>) -> Unit,
     modifier: Modifier = Modifier,
-    penColor: Color = Color.Black,
-    penWidth: Dp = 3.dp,
     paperColor: Color = Color.White,
     gridColor: Color = Color(0xFFE3E6EA),
-    mode: InteractionMode = InteractionMode.Draw,
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
     val liveStroke = remember { LiveStroke() }
+    val eraser = remember { StrokeEraser() }
+    val eraserRadiusPx = with(density) { ERASER_RADIUS.toPx() }
 
     // The input handler outlives recompositions, so give it "always current" readers
     // instead of recreating it whenever a parameter changes mid-gesture.
-    val currentColor = rememberUpdatedState(penColor.toArgb())
-    val currentWidthPx = rememberUpdatedState(with(density) { penWidth.toPx() })
+    val currentDensity = rememberUpdatedState(density.density)
+    val currentStrokes = rememberUpdatedState(strokes)
     val currentOnCompleted = rememberUpdatedState(onStrokeCompleted)
-    val currentMode = rememberUpdatedState(mode)
+    val currentOnErased = rememberUpdatedState(onStrokesErased)
 
-    val handler = remember(viewport, liveStroke) {
+    val handler = remember(viewport, liveStroke, eraser, settings, eraserRadiusPx) {
         CanvasInputHandler(
             viewport = viewport,
             liveStroke = liveStroke,
-            penColorArgb = { currentColor.value },
-            penWidthPx = { currentWidthPx.value },
+            eraser = eraser,
+            // ToolSettings is snapshot state; reading it here always gives the latest value.
+            tool = { settings.tool },
+            curvedArrows = { settings.curvedArrows },
+            mode = { settings.mode },
+            penColorArgb = { settings.colorArgb },
+            penWidthPx = { settings.widthDp * currentDensity.value },
+            eraserRadiusPx = eraserRadiusPx,
+            strokes = { currentStrokes.value },
             onStrokeCompleted = { currentOnCompleted.value(it) },
-            mode = { currentMode.value },
+            onStrokesErased = { currentOnErased.value(it) },
         )
     }
 
@@ -99,6 +108,7 @@ fun WhiteboardCanvas(
         drawGrid(viewport, gridColor)
 
         val visible = viewport.visibleWorldRect(size.width, size.height)
+        val erasing = eraser.pending // also subscribes this scope to eraser updates
 
         drawIntoCanvas { canvas ->
             canvas.save()
@@ -106,6 +116,7 @@ fun WhiteboardCanvas(
             canvas.nativeCanvas.concat(viewport.matrix)
 
             for (stroke in strokes) {
+                if (stroke.id in erasing) continue // touched by the eraser: hide immediately
                 if (!stroke.bounds.overlaps(visible)) continue // off-screen: skip
                 paint.color = Color(stroke.colorArgb)
                 paint.strokeWidth = stroke.width
@@ -115,13 +126,29 @@ fun WhiteboardCanvas(
             val live = liveStroke.points // also subscribes this scope to live updates
             if (live.isNotEmpty()) {
                 livePath.rewind()
-                livePath.addSmoothedStroke(live)
+                when (liveStroke.kind) {
+                    StrokeKind.Freehand -> livePath.addSmoothedStroke(live)
+                    StrokeKind.Arrow -> liveStroke.arrowPreview()?.let {
+                        livePath.addArrow(it, liveStroke.width)
+                    }
+                }
                 paint.color = Color(liveStroke.colorArgb)
                 paint.strokeWidth = liveStroke.width
                 canvas.drawPath(livePath, paint)
             }
 
             canvas.restore()
+        }
+
+        // Eraser ring, in screen space so it keeps its size at any zoom.
+        eraser.cursor?.let { world ->
+            val center = viewport.worldToScreen(world.x, world.y)
+            drawCircle(
+                color = Color(0x99000000),
+                radius = eraserRadiusPx,
+                center = center,
+                style = DrawStroke(width = 2f),
+            )
         }
     }
 }

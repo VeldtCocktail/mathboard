@@ -3,25 +3,42 @@
 An Android whiteboard for handwriting and drawing with a stylus, with a focus on mathematics.
 Built with Kotlin and Jetpack Compose.
 
-> **Status:** Phase 1 (project setup and canvas). Later phases add tools, export,
-> handwriting recognition and LaTeX. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** Phase 2 (tools, colors, persistence). Later phases add export, handwriting
+> recognition and LaTeX. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## Features (Phase 1)
+## Features
 
-- Infinite canvas with a world-space grid
-- **Draw checkbox** in the toolbar switches what finger and capacitive ball-tip pen touches do:
-  checked = they draw; unchecked = one finger pans, two fingers pan and pinch-zoom (0.05x to 20x)
-- A real active stylus (and mouse) always draws, in either mode
-- Palm rejection for real styluses: fingers are ignored while the stylus is down and for 300 ms after it lifts
+**Canvas (Phase 1)**
+- Infinite canvas with a world-space grid; pan and pinch-zoom (0.05x to 20x)
 - Low-latency input via `requestUnbufferedDispatch`, plus batched (historical) samples
-- Strokes stored as immutable data: points, colour, width, timestamps and pressure
-- Undo / redo
+- Undo / redo of every change (drawing, erasing, clearing)
+
+**Tools and colors (Phase 2)**
+- **Pen**, **stroke eraser** (drag over a stroke to remove it whole), and **arrow** tool
+- Arrow: drag from start to end for a line with an arrowhead; switch on **Curved arrow** and
+  draw a bowed drag to get a clean curved arrow
+- Colors: black, blue, red, green, plus a **custom color** (hue/saturation/brightness sliders)
+- **Stroke width** slider (1 to 24 dp) with a live preview
+- **Clear canvas** with a confirmation dialog (and it can still be undone)
+
+**Boards and saving (Phase 2)**
+- Boards are saved automatically as JSON files; reopen, rename or delete them from the home screen
+- The view (pan/zoom) is restored when you reopen a board
+
+## Controls
+
+**Draw checkbox** (top bar) decides what finger and capacitive ball-tip pen touches do:
+checked = they use the selected tool; unchecked = one finger pans, two fingers pan and pinch-zoom.
+A real active stylus (and mouse) always uses the selected tool; a stylus with an eraser end always erases.
+
+- Top bar: back to boards, Draw checkbox, undo, redo, clear canvas
+- Bottom toolbar: pen, eraser, arrow (and the curved toggle when Arrow is selected), color, width
 
 ## Requirements
 
 - Android Studio (a recent stable release) with JDK 17
 - Android SDK platform 35
-- A device or emulator running Android 8.0 (API 26) or newer. A stylus tablet is best.
+- A device or emulator running Android 8.0 (API 26) or newer. A phone/tablet with a pen is best.
 
 ## Build and run
 
@@ -32,28 +49,26 @@ Built with Kotlin and Jetpack Compose.
 `minSdk` is 26 and `targetSdk` is 35. Dependency and plugin versions are in
 `gradle/libs.versions.toml`; they are only starting points, so change them as you like.
 
-### Using a ball-tip (capacitive) pen
+## Where boards are stored
 
-Android reports these as fingers, so they can't be told apart from a hand. Leave **Draw**
-checked to write with the pen; uncheck it to move and zoom the canvas. In Draw mode only
-the first touch draws, so resting your palm may still leave marks if it touches first;
-lift it, or tell me if you want a palm heuristic.
+Each board is one file, `files/boards/<id>.json`, in the app's private storage
+(not visible in the file manager; use Android Studio's Device Explorer to inspect them).
+The format is documented in [docs/FILE_FORMAT.md](docs/FILE_FORMAT.md).
 
 ## Project layout
 
 ```
 app/src/main/java/com/example/mathboard/
-├── canvas/   Stroke model, viewport (pan/zoom), input handling, undo history, canvas composable
-├── ui/       Activity, ViewModel, screen, theme
-├── tools/        (planned)
-├── export/       (planned)
+├── canvas/   Stroke model, arrow geometry, viewport, input handling, undo history, canvas composable
+├── tools/    Tool types and settings, stroke eraser, geometry helpers
+├── export/   Board file formats: JSON reading/writing and the file store (PNG/PDF/SVG will join these)
+├── ui/       Activity, app state, board list, board screen, toolbar, theme
 ├── recognition/  (planned)
 └── latex/        (planned)
 ```
 
-The planned packages are created when their phases land. See
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
 
-## Contributing / licence
+## Licence
 
 No licence file is included yet. Add one before publishing if you want others to reuse the code.

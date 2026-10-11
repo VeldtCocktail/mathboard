@@ -1,6 +1,53 @@
 <resources>
     <string name="app_name">MathBoard</string>
+
+    <!-- Board list -->
+    <string name="new_board">New board</string>
+    <string name="no_boards">No boards yet. Tap “New board” to start.</string>
+    <string name="default_board_name">Board %1$d</string>
+    <string name="board_actions">Board actions</string>
+    <string name="rename">Rename</string>
+    <string name="rename_title">Rename board</string>
+    <string name="delete">Delete</string>
+    <string name="delete_title">Delete board?</string>
+    <string name="delete_message">“%1$s” will be permanently deleted.</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="error_open_board">Couldn’t open that board.</string>
+    <string name="error_rename">Couldn’t rename that board.</string>
+    <plurals name="stroke_count">
+        <item quantity="one">%d stroke</item>
+        <item quantity="other">%d strokes</item>
+    </plurals>
+
+    <!-- Board screen -->
+    <string name="back_to_boards">Back to boards</string>
+    <string name="draw_mode">Draw</string>
     <string name="undo">Undo</string>
     <string name="redo">Redo</string>
-    <string name="draw_mode">Draw</string>
+    <string name="save_failed">Not saved</string>
+    <string name="clear_canvas">Clear canvas</string>
+    <string name="clear_title">Clear canvas?</string>
+    <string name="clear_message">This removes everything on the board. You can still undo it afterwards.</string>
+    <string name="clear_confirm">Clear</string>
+
+    <!-- Tools -->
+    <string name="tool_pen">Pen</string>
+    <string name="tool_eraser">Eraser</string>
+    <string name="tool_arrow">Arrow</string>
+    <string name="curved_arrow">Curved arrow</string>
+    <string name="stroke_width_value">Width: %1$d dp</string>
+
+    <!-- Colors -->
+    <string name="color_black">Black</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_red">Red</string>
+    <string name="color_green">Green</string>
+    <string name="color_custom">Custom color</string>
+    <string name="edit_custom_color">Edit custom color…</string>
+    <string name="custom_color_title">Custom color</string>
+    <string name="hue">Hue</string>
+    <string name="saturation">Saturation</string>
+    <string name="brightness">Brightness</string>
+    <string name="use_color">Use</string>
 </resources>

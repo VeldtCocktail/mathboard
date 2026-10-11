@@ -6,7 +6,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 
 /**
- * The stroke currently being drawn, before the pen lifts.
+ * The stroke currently being drawn, before the pen lifts. Used by the pen and the arrow
+ * tool (the eraser has its own state, see [com.example.mathboard.tools.StrokeEraser]).
+ *
+ * For an arrow, [points] holds the raw drag; the arrow shape is derived from it on demand
+ * ([arrowPreview] while dragging, [finish] when the pen lifts).
  *
  * Kept outside the ViewModel on purpose: it changes on every touch sample (hundreds of
  * times per second) and must only trigger a *redraw*, never a recomposition.
@@ -18,10 +22,17 @@ class LiveStroke {
     /** Bumped on every mutation so draw scopes that read [points] are invalidated. */
     private var revision by mutableIntStateOf(0)
 
+    var kind: StrokeKind = StrokeKind.Freehand
+        private set
+
     var colorArgb: Int = 0
         private set
 
     var width: Float = 1f
+        private set
+
+    /** Arrow only: whether the drag is fitted with a curve. */
+    var curved: Boolean = false
         private set
 
     /**
@@ -35,10 +46,12 @@ class LiveStroke {
             return _points
         }
 
-    fun begin(colorArgb: Int, width: Float) {
+    fun begin(kind: StrokeKind, colorArgb: Int, width: Float, curved: Boolean = false) {
         _points.clear()
+        this.kind = kind
         this.colorArgb = colorArgb
         this.width = width
+        this.curved = curved
         revision++
     }
 
@@ -50,10 +63,32 @@ class LiveStroke {
         revision++
     }
 
-    /** Converts to an immutable [Stroke] and resets. Returns null if nothing was drawn. */
+    /** The arrow to preview while dragging, or null if this isn't an arrow / hasn't moved. */
+    fun arrowPreview(): ArrowShape? =
+        if (kind == StrokeKind.Arrow) ArrowShape.fromDrag(points, curved) else null
+
+    /**
+     * Converts to an immutable [Stroke] and resets. Returns null if nothing worth keeping was
+     * drawn (e.g. an arrow dragged less than about two line-widths, which is an accidental tap).
+     */
     fun finish(): Stroke? {
         if (_points.isEmpty()) return null
-        val stroke = Stroke(points = _points.toList(), colorArgb = colorArgb, width = width)
+        val stroke = when (kind) {
+            StrokeKind.Freehand -> Stroke(points = _points.toList(), colorArgb = colorArgb, width = width)
+            StrokeKind.Arrow -> {
+                val shape = ArrowShape.fromDrag(_points, curved)
+                if (shape == null || shape.length < width * 2f) {
+                    discard()
+                    return null
+                }
+                Stroke(
+                    points = shape.toPoints(_points.first().timestamp, _points.last().timestamp),
+                    colorArgb = colorArgb,
+                    width = width,
+                    kind = StrokeKind.Arrow,
+                )
+            }
+        }
         discard()
         return stroke
     }
