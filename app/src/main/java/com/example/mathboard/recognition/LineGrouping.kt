@@ -50,16 +50,27 @@ object LineGrouping {
         }
         if (usable.isEmpty()) return emptyList()
 
+        // Tall strokes define lines first; small marks (i-dots, accents) are
+        // assigned afterwards so a dot above the x-height cannot seed its
+        // own line before the line it belongs to exists.
+        val sortedHeights = usable.map { max(1.0, it.height) }.sorted()
+        val medianStrokeHeight = sortedHeights[sortedHeights.size / 2]
+        val (tall, small) = usable.partition { it.height >= 0.5 * medianStrokeHeight }
+
         val lines = mutableListOf<MutableList<StrokeBox>>()
-        for (box in usable.sortedWith(compareBy({ it.centerY }, { it.left }))) {
+        fun place(box: StrokeBox, createLine: Boolean) {
             val target = lines
                 .filter { belongs(box, it) }
                 .minByOrNull { line ->
                     val top = line.minOf { it.top }; val bottom = line.maxOf { it.bottom }
                     kotlin.math.abs((top + bottom) / 2.0 - box.centerY)
                 }
-            if (target != null) target += box else lines += mutableListOf(box)
+            if (target != null) target += box
+            else if (createLine) lines += mutableListOf(box)
+            else lines += mutableListOf(box)
         }
+        for (box in tall.sortedWith(compareBy({ it.centerY }, { it.left }))) place(box, true)
+        for (box in small.sortedWith(compareBy({ it.centerY }, { it.left }))) place(box, false)
 
         val sorted = lines
             .map { line -> line.sortedBy { it.left } }
