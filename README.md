@@ -5,8 +5,8 @@ Built with Kotlin and Jetpack Compose. The chrome (board list, toolbars, dialogs
 dark-first design-token theme with a light variant following the system setting; the board
 itself stays light paper in both themes so black ink stays visible.
 
-> **Status:** Phase 3b (PNG, PDF and LaTeX export). Later phases add handwriting
-> recognition. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** Phase 4 (handwriting recognition to text PDF/LaTeX, plus PNG and
+> stroke PDF/LaTeX export). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Features
 
@@ -25,15 +25,20 @@ itself stays light paper in both themes so black ink stays visible.
 
 **Export (Phase 3 + 3b)**
 - **More (⋮) → Export…** exports the *whole* board (every stroke, not just the visible part)
-  in one of three formats:
+  in one of five formats:
+  - **PDF — recognised text** (default): handwriting is recognised on-device
+    (ML Kit Digital Ink, French or English), you correct it in a preview, and it is
+    typeset as real selectable text on A4. First use downloads a ~20 MB language
+    model (network needed once); recognition itself is offline
+  - **LaTeX — recognised text (.tex)**: same recognition, as a compilable document;
+    equation-looking lines become display maths (`x^2`, `sqrt(2)`, `1/2`, `<=`, …)
   - **PNG image** with a **white** or **transparent** background
-  - **PDF document**: vector strokes (not a raster image) on A4, portrait or landscape,
+  - **PDF — drawing (strokes)**: vector strokes (not a raster image) on A4, portrait or landscape,
     with a title/date header; a large board is tiled over several pages at a readable
     scale instead of being shrunk
-  - **LaTeX source (.tex)**: a compilable document (article + geometry + TikZ) with the
+  - **LaTeX — drawing (.tex)**: a compilable document (article + geometry + TikZ) with the
     board redrawn as TikZ paths — colours, line widths and arrows preserved, optional
     grid. Compile it with pdfLaTeX (needs the `geometry`, `xcolor` and `tikz` packages).
-    Handwriting stays as ink; it is not recognised or turned into maths
 - **Save** (PNG to the gallery, Pictures/MathBoard on Android 10+; PDF/LaTeX to
   Downloads/MathBoard) or **Share** through the share sheet
 - Details: [docs/EXPORT.md](docs/EXPORT.md)
