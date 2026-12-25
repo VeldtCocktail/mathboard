@@ -33,20 +33,34 @@
     <string name="clear_message">This removes everything on the board. You can still undo it afterwards.</string>
     <string name="clear_confirm">Clear</string>
 
-    <!-- Export as image -->
-    <string name="export_as_image">Export as image…</string>
-    <string name="export_title">Export as image</string>
+    <!-- Export (PNG / PDF / LaTeX) -->
+    <string name="export_menu">Export…</string>
+    <string name="export_title">Export board</string>
+    <string name="export_format">Format</string>
+    <string name="export_format_png">PNG image</string>
+    <string name="export_format_pdf">PDF document</string>
+    <string name="export_format_tex">LaTeX source (.tex)</string>
     <string name="export_size">Image size: %1$d × %2$d px</string>
+    <string name="export_background">Background</string>
     <string name="export_white">White background</string>
     <string name="export_transparent">Transparent background</string>
+    <string name="export_pdf_info">Vector A4 PDF with a title and date header.</string>
+    <plurals name="export_pdf_pages">
+        <item quantity="one">Vector A4 PDF, %d page, with a title and date header.</item>
+        <item quantity="other">Vector A4 PDF, %d pages, with a title and date header.</item>
+    </plurals>
+    <string name="export_tex_info">Compilable .tex with the board as TikZ paths. Compile with pdfLaTeX.</string>
+    <string name="export_tex_grid">Include grid</string>
     <string name="export_save">Save to gallery</string>
+    <string name="export_save_downloads">Save to Downloads</string>
     <string name="export_share">Share</string>
     <string name="export_saved">Saved to your gallery.</string>
-    <string name="export_failed">Couldn’t export the image.</string>
-    <string name="export_too_large">The board is too large to export as an image.</string>
-    <string name="export_permission_denied">Storage permission is needed to save to the gallery. You can still use Share.</string>
-    <string name="export_no_share_target">No app can receive the image.</string>
-    <string name="export_chooser_title">Share image</string>
+    <string name="export_saved_downloads">Saved to Downloads/MathBoard.</string>
+    <string name="export_failed">Couldn’t export the board.</string>
+    <string name="export_too_large">The board is too large to export.</string>
+    <string name="export_permission_denied">Storage permission is needed to save the export. You can still use Share.</string>
+    <string name="export_no_share_target">No app can receive this file.</string>
+    <string name="export_chooser_title">Share export</string>
 
     <!-- Tools -->
     <string name="tool_pen">Pen</string>
