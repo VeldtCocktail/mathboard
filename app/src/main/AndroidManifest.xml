@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- ML Kit downloads its handwriting model (~20 MB/language) once; recognition itself is on-device/offline. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Only needed to save to the gallery on Android 8 and 9. Android 10+ needs no permission. -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"

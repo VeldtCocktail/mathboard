@@ -17,7 +17,12 @@ import com.example.mathboard.export.ImageBackground
 import com.example.mathboard.export.ImageSaver
 import com.example.mathboard.export.LatexExport
 import com.example.mathboard.export.LatexOptions
+import com.example.mathboard.export.TextLatexExport
+import com.example.mathboard.export.TextPdfRenderer
 import com.example.mathboard.export.toExportStrokes
+import com.example.mathboard.recognition.InkRecognizer
+import com.example.mathboard.recognition.ModelUnavailableException
+import com.example.mathboard.recognition.RecognitionLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +125,82 @@ class ExportController(
             shareRequest = ShareRequest(uri, format)
         }
     }
+
+    /** Recognised text awaiting correction in the preview dialog. */
+    var textPreview by mutableStateOf<TextPreview?>(null)
+        private set
+
+    data class TextPreview(
+        val text: String,
+        val boardName: String,
+        val kind: ExportKind,
+        val language: RecognitionLanguage,
+        val share: Boolean,
+    )
+
+    /** Recognises handwriting, then opens the preview/edit dialog. */
+    fun startTextExport(
+        strokes: List<Stroke>, boardName: String, choice: ExportChoice, share: Boolean,
+    ) {
+        if (busy) { message = context.getString(R.string.export_in_progress); return }
+        busy = true
+        scope.launch {
+            try {
+                val text = InkRecognizer.recognize(strokes, choice.language) {
+                    message = context.getString(R.string.export_downloading_model)
+                }
+                if (text.isBlank()) {
+                    message = context.getString(R.string.export_no_text)
+                } else {
+                    textPreview = TextPreview(text, boardName, choice.kind, choice.language, share)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ModelUnavailableException) {
+                Log.e(TAG, "Recognition model unavailable", e)
+                message = context.getString(R.string.export_model_unavailable)
+            } catch (e: Exception) {
+                Log.e(TAG, "Recognition failed", e)
+                message = context.getString(R.string.export_failed)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    /** Exports the (possibly corrected) preview text as PDF or LaTeX. */
+    fun confirmTextExport(editedText: String) {
+        val preview = textPreview ?: return
+        textPreview = null
+        launchExport {
+            val name = ExportNames.fileName(preview.boardName, System.currentTimeMillis())
+            val dateLabel = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date())
+            val bytes = withContext(Dispatchers.Default) {
+                when (preview.kind) {
+                    ExportKind.PdfText ->
+                        TextPdfRenderer.render(preview.boardName, dateLabel, editedText)
+                    ExportKind.TexText -> TextLatexExport.generate(
+                        preview.boardName, dateLabel, editedText, preview.language.tag,
+                    ).toByteArray(Charsets.UTF_8)
+                    else -> throw IllegalArgumentException("Not a text export: ${preview.kind}")
+                }
+            }
+            val format = preview.kind.format
+            if (preview.share) {
+                val uri = withContext(Dispatchers.IO) {
+                    ExportFiles.writeToCache(context, bytes, name, format)
+                }
+                shareRequest = ShareRequest(uri, format)
+            } else {
+                withContext(Dispatchers.IO) {
+                    ExportFiles.saveToDownloads(context, bytes, name, format)
+                }
+                message = context.getString(R.string.export_saved_downloads)
+            }
+        }
+    }
+
+    fun dismissTextPreview() { textPreview = null }
 
     fun consumeMessage() {
         message = null

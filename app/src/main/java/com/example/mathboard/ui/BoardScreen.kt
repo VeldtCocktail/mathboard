@@ -72,6 +72,10 @@ fun BoardScreen(
     var pendingSave by remember { mutableStateOf<ExportChoice?>(null) }
 
     fun saveExport(choice: ExportChoice) {
+        if (choice.kind.isText) {
+            exporter.startTextExport(board.strokes, session.name, choice, share = false)
+            return
+        }
         when (choice.format) {
             ExportFormat.Png ->
                 exporter.saveToGallery(board.strokes, session.name, choice.background)
@@ -82,6 +86,10 @@ fun BoardScreen(
     }
 
     fun shareExport(choice: ExportChoice) {
+        if (choice.kind.isText) {
+            exporter.startTextExport(board.strokes, session.name, choice, share = true)
+            return
+        }
         when (choice.format) {
             ExportFormat.Png ->
                 exporter.shareImage(board.strokes, session.name, choice.background)
@@ -164,6 +172,15 @@ fun BoardScreen(
             onSave = { showExport = false; requestSave(it) },
             onShare = { showExport = false; shareExport(it) },
             onDismiss = { showExport = false },
+        )
+    }
+
+    exporter.textPreview?.let { preview ->
+        TextPreviewDialog(
+            initialText = preview.text,
+            share = preview.share,
+            onConfirm = { exporter.confirmTextExport(it) },
+            onDismiss = { exporter.dismissTextPreview() },
         )
     }
 

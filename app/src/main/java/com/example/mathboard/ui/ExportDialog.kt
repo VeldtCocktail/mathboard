@@ -33,14 +33,26 @@ import com.example.mathboard.export.ExportFormat
 import com.example.mathboard.export.ImageBackground
 import com.example.mathboard.export.PdfExportPlanner
 import com.example.mathboard.export.worldBounds
+import com.example.mathboard.recognition.RecognitionLanguage
 
 /** What the user picked in [ExportDialog]. [background] applies to PNG only,
- *  [includeGrid] to LaTeX only. */
+ *  [includeGrid] to stroke-LaTeX only, [language] to text exports only. */
+enum class ExportKind(val format: ExportFormat, val isText: Boolean) {
+    Png(ExportFormat.Png, false),
+    PdfText(ExportFormat.Pdf, true),
+    TexText(ExportFormat.Tex, true),
+    PdfStrokes(ExportFormat.Pdf, false),
+    TexStrokes(ExportFormat.Tex, false),
+}
+
 data class ExportChoice(
-    val format: ExportFormat,
+    val kind: ExportKind,
     val background: ImageBackground = ImageBackground.White,
     val includeGrid: Boolean = false,
-)
+    val language: RecognitionLanguage = RecognitionLanguage.French,
+) {
+    val format: ExportFormat get() = kind.format
+}
 
 /**
  * Export options: format (PNG image, PDF document, LaTeX source), the
@@ -58,10 +70,11 @@ fun ExportDialog(
     onShare: (ExportChoice) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var format by remember { mutableStateOf(ExportFormat.Png) }
+    var kind by remember { mutableStateOf(ExportKind.PdfText) }
+    var language by remember { mutableStateOf(RecognitionLanguage.French) }
     var background by remember { mutableStateOf(ImageBackground.White) }
     var includeGrid by remember { mutableStateOf(false) }
-    val choice = ExportChoice(format, background, includeGrid)
+    val choice = ExportChoice(kind, background, includeGrid, language)
 
     val imagePlan = remember(strokes) { BoardImageRenderer.plan(strokes) }
     val pdfPlan = remember(strokes) {
@@ -75,25 +88,35 @@ fun ExportDialog(
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 SectionLabel(stringResource(R.string.export_format))
                 Column(modifier = Modifier.selectableGroup()) {
-                    OptionRow(
-                        selected = format == ExportFormat.Png,
-                        label = stringResource(R.string.export_format_png),
-                        onClick = { format = ExportFormat.Png },
-                    )
-                    OptionRow(
-                        selected = format == ExportFormat.Pdf,
-                        label = stringResource(R.string.export_format_pdf),
-                        onClick = { format = ExportFormat.Pdf },
-                    )
-                    OptionRow(
-                        selected = format == ExportFormat.Tex,
-                        label = stringResource(R.string.export_format_tex),
-                        onClick = { format = ExportFormat.Tex },
-                    )
+                    OptionRow(kind == ExportKind.PdfText,
+                        stringResource(R.string.export_format_pdf_text)) { kind = ExportKind.PdfText }
+                    OptionRow(kind == ExportKind.TexText,
+                        stringResource(R.string.export_format_tex_text)) { kind = ExportKind.TexText }
+                    OptionRow(kind == ExportKind.Png,
+                        stringResource(R.string.export_format_png)) { kind = ExportKind.Png }
+                    OptionRow(kind == ExportKind.PdfStrokes,
+                        stringResource(R.string.export_format_pdf)) { kind = ExportKind.PdfStrokes }
+                    OptionRow(kind == ExportKind.TexStrokes,
+                        stringResource(R.string.export_format_tex)) { kind = ExportKind.TexStrokes }
                 }
 
-                when (format) {
-                    ExportFormat.Png -> {
+                when (kind) {
+                    ExportKind.PdfText, ExportKind.TexText -> {
+                        InfoText(stringResource(R.string.export_text_info))
+                        SectionLabel(stringResource(R.string.export_language))
+                        Column(modifier = Modifier.selectableGroup()) {
+                            OptionRow(language == RecognitionLanguage.French,
+                                stringResource(R.string.export_language_fr)) {
+                                language = RecognitionLanguage.French
+                            }
+                            OptionRow(language == RecognitionLanguage.English,
+                                stringResource(R.string.export_language_en)) {
+                                language = RecognitionLanguage.English
+                            }
+                        }
+                    }
+
+                    ExportKind.Png -> {
                         if (imagePlan != null) {
                             InfoText(
                                 stringResource(
@@ -118,7 +141,7 @@ fun ExportDialog(
                         }
                     }
 
-                    ExportFormat.Pdf -> {
+                    ExportKind.PdfStrokes -> {
                         InfoText(
                             if (pdfPlan != null) {
                                 pluralStringResource(
@@ -132,7 +155,7 @@ fun ExportDialog(
                         )
                     }
 
-                    ExportFormat.Tex -> {
+                    ExportKind.TexStrokes -> {
                         InfoText(stringResource(R.string.export_tex_info))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -165,7 +188,7 @@ fun ExportDialog(
                 TextButton(onClick = { onSave(choice) }) {
                     Text(
                         stringResource(
-                            if (format == ExportFormat.Png) {
+                            if (kind == ExportKind.Png) {
                                 R.string.export_save
                             } else {
                                 R.string.export_save_downloads
