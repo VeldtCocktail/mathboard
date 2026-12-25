@@ -1,6 +1,5 @@
 package com.example.mathboard.export
 
-import android.content.ClipData
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -9,10 +8,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
-import androidx.core.content.FileProvider
-import com.example.mathboard.R
-import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 
 /**
@@ -21,8 +16,6 @@ import java.io.IOException
  */
 object ImageSaver {
     private const val GALLERY_FOLDER = "MathBoard"
-    private const val CACHE_SUBDIR = "exports"
-    private const val CACHE_MAX_AGE_MS = 24L * 60 * 60 * 1000
 
     /**
      * Saves [bitmap] as `<fileName>.png` in the gallery via MediaStore.
@@ -72,43 +65,18 @@ object ImageSaver {
     }
 
     /**
-     * Writes [bitmap] to the app's cache folder and returns a shareable `content://` Uri for it
-     * (through [FileProvider], see AndroidManifest.xml and res/xml/file_paths.xml). Exports older
-     * than a day are deleted, so the cache doesn't grow forever.
+     * Writes [bitmap] to the app's cache folder and returns a shareable `content://` Uri for it.
+     * Delegates to [ExportFiles] so PNG, PDF and LaTeX share one cache/share implementation.
      */
     fun writeToCache(context: Context, bitmap: Bitmap, fileName: String): Uri {
-        val dir = File(context.cacheDir, CACHE_SUBDIR).apply { mkdirs() }
-        val cutoff = System.currentTimeMillis() - CACHE_MAX_AGE_MS
-        dir.listFiles()?.forEach { if (it.isFile && it.lastModified() < cutoff) it.delete() }
-
-        // fileName comes from ExportNames.sanitize, but never trust a string that
-        // becomes a path: strip any directory part before joining.
-        val base = File(fileName).name.ifEmpty { "MathBoard" }
-        var file = File(dir, "$base.png")
-        var suffix = 1
-        while (file.exists()) {
-            // Two shares in the same second must not overwrite the file a
-            // previous share sheet may still be reading.
-            file = File(dir, "$base-${suffix++}.png")
+        val out = java.io.ByteArrayOutputStream()
+        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+            throw IOException("PNG encoding failed")
         }
-        FileOutputStream(file).use { out ->
-            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
-                throw IOException("PNG encoding failed")
-            }
-        }
-        return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        return ExportFiles.writeToCache(context, out.toByteArray(), fileName, ExportFormat.Png)
     }
 
     /** A share-sheet chooser for the image at [uri]. */
-    fun shareIntent(context: Context, uri: Uri): Intent {
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            // Lets the receiving app read our private file; clipData makes the grant reach
-            // the app the user picks in the chooser on every Android version.
-            clipData = ClipData.newRawUri(null, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        return Intent.createChooser(send, context.getString(R.string.export_chooser_title))
-    }
+    fun shareIntent(context: Context, uri: Uri): Intent =
+        ExportFiles.shareIntent(context, uri, ExportFormat.Png)
 }
