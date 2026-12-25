@@ -1,7 +1,9 @@
 # MathBoard
 
 An Android whiteboard for handwriting and drawing with a stylus, with a focus on mathematics.
-Built with Kotlin and Jetpack Compose.
+Built with Kotlin and Jetpack Compose. The chrome (board list, toolbars, dialogs) uses a
+dark-first design-token theme with a light variant following the system setting; the board
+itself stays light paper in both themes so black ink stays visible.
 
 > **Status:** Phase 3 (image export). Later phases add PDF/SVG export, handwriting
 > recognition and LaTeX. See [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -49,7 +51,10 @@ A real active stylus (and mouse) always uses the selected tool; a stylus with an
 
 1. Open this folder in Android Studio and let Gradle sync.
 2. Run the `app` configuration, or from a terminal: `./gradlew installDebug`
-3. Run the unit tests with `./gradlew test`.
+3. Run the unit tests with `./gradlew testDebugUnitTest`, and lint with `./gradlew lintDebug`.
+
+CI (`.github/workflows/android.yml`) runs the unit tests, `assembleDebug` and `lintDebug`
+on every push to `main` and on pull requests, and uploads the debug APK as an artifact.
 
 `minSdk` is 26 and `targetSdk` is 35. Dependency and plugin versions are in
 `gradle/libs.versions.toml`; they are only starting points, so change them as you like.
