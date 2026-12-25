@@ -25,7 +25,9 @@ The board list reads only the first line of each file, so it stays fast with big
 | Field | Meaning |
 |---|---|
 | `id` | UUID. |
-| `kind` | `"freehand"` or `"arrow"`. Unknown kinds are skipped when loading. |
+| `kind` | `"freehand"` or `"arrow"`. Unknown kinds are skipped when loading, as is any
+  individual stroke that is malformed (missing fields, non-finite numbers, non-positive
+  width, blank or duplicate id) — one bad stroke never loses the whole board. |
 | `color` | Signed 32-bit ARGB integer. |
 | `width` | Line width in world units. |
 | `t0` | Timestamp of the first point (device uptime ms). |

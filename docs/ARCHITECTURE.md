@@ -113,11 +113,15 @@ BoardScreen ─ Export dialog ─▶ ExportController ─▶ BoardImageRenderer.
 ## Known limitations
 
 - Hover events are not delivered by `pointerInteropFilter`, so palm rejection is time-based.
-- In Draw mode a resting palm that lands first will draw; there is no palm heuristic for ball-tip pens yet.
+- In Draw mode a resting palm that lands first will draw until a real stylus lands, at which
+  point the finger stroke is discarded and the stylus takes over. There is no palm heuristic
+  for ball-tip pens yet.
 - The live stroke path is rebuilt per sample; make it incremental if very long strokes lag.
 - Starting a pan at the very screen edge can trigger the system back gesture.
 - Undo history and toolbar selection are not saved; strokes, name and view are.
 - Exported images contain strokes only (no grid). The export size is automatic; there is no resolution picker yet.
 - On Android 8-9 the gallery image lands in Pictures rather than a MathBoard subfolder.
 - Saving rewrites the whole board file; very large boards (tens of MB) would want incremental saving.
-- The project has not been compiled by its author; report any build errors.
+- The UI follows the gui-design design tokens (dark default, light variant, one accent,
+  14/9/7 dp radii, outline icons) mapped onto Material3 in `ui/theme/Theme.kt`. The canvas
+  paper stays light in both themes because existing boards are mostly black ink.
