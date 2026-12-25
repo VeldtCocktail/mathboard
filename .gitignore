@@ -10,3 +10,9 @@
 app/build/
 *.apk
 *.aab
+
+.kotlin/
+*.hprof
+*.keystore
+*.jks
+key.properties
