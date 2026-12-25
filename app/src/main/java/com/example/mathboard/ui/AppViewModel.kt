@@ -49,7 +49,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     /** The toolbar selection; shared by every board. */
     val toolSettings = ToolSettings()
 
-    /** Image export (save to gallery / share). */
+    /** Export (PNG/PDF/LaTeX: save or share). */
     val exporter = ExportController(application, viewModelScope)
 
     /** Boards for the list screen, most recently edited first. */

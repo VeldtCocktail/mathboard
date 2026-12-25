@@ -8,7 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalContext
 import com.example.mathboard.R
-import com.example.mathboard.export.ImageSaver
+import com.example.mathboard.export.ExportFiles
 
 /**
  * Root of the UI. There are only two screens, so instead of a navigation library this just
@@ -32,11 +32,13 @@ fun AppRoot(viewModel: AppViewModel) {
         }
     }
 
-    val shareUri = exporter.shareUri
-    LaunchedEffect(shareUri) {
-        if (shareUri != null) {
+    val shareRequest = exporter.shareRequest
+    LaunchedEffect(shareRequest) {
+        if (shareRequest != null) {
             try {
-                context.startActivity(ImageSaver.shareIntent(context, shareUri))
+                context.startActivity(
+                    ExportFiles.shareIntent(context, shareRequest.uri, shareRequest.format),
+                )
             } catch (e: ActivityNotFoundException) {
                 Toast.makeText(context, R.string.export_no_share_target, Toast.LENGTH_LONG).show()
             }

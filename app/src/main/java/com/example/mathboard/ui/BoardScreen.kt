@@ -45,12 +45,13 @@ import androidx.core.content.ContextCompat
 import com.example.mathboard.R
 import com.example.mathboard.canvas.InteractionMode
 import com.example.mathboard.canvas.WhiteboardCanvas
-import com.example.mathboard.export.ImageBackground
+import com.example.mathboard.export.ExportFormat
 import com.example.mathboard.tools.ToolSettings
 
 /**
  * The whiteboard with a floating top bar (back, Draw checkbox, undo, redo, more) and a
- * floating bottom toolbar (tools, color, width). "More" holds Export as image and Clear canvas.
+ * floating bottom toolbar (tools, color, width). "More" holds Export (PNG/PDF/LaTeX)
+ * and Clear canvas.
  */
 @Composable
 fun BoardScreen(
@@ -66,34 +67,51 @@ fun BoardScreen(
     var confirmClear by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
 
-    // Android 8 and 9 need a runtime permission to write to the gallery; 10+ needs none.
-    // When it has to be asked for, remember which background the user chose meanwhile.
-    var pendingSave by remember { mutableStateOf<ImageBackground?>(null) }
+    // Android 8 and 9 need a runtime permission to save to the gallery/Downloads;
+    // 10+ needs none. When it has to be asked for, remember the chosen export meanwhile.
+    var pendingSave by remember { mutableStateOf<ExportChoice?>(null) }
 
-    fun saveToGallery(background: ImageBackground) =
-        exporter.saveToGallery(board.strokes, session.name, background)
+    fun saveExport(choice: ExportChoice) {
+        when (choice.format) {
+            ExportFormat.Png ->
+                exporter.saveToGallery(board.strokes, session.name, choice.background)
+            ExportFormat.Pdf, ExportFormat.Tex -> exporter.saveDocument(
+                board.strokes, session.name, choice.format, choice.includeGrid,
+            )
+        }
+    }
+
+    fun shareExport(choice: ExportChoice) {
+        when (choice.format) {
+            ExportFormat.Png ->
+                exporter.shareImage(board.strokes, session.name, choice.background)
+            ExportFormat.Pdf, ExportFormat.Tex -> exporter.shareDocument(
+                board.strokes, session.name, choice.format, choice.includeGrid,
+            )
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        val background = pendingSave
+        val choice = pendingSave
         pendingSave = null
-        if (granted && background != null) {
-            saveToGallery(background)
+        if (granted && choice != null) {
+            saveExport(choice)
         } else if (!granted) {
             Toast.makeText(context, R.string.export_permission_denied, Toast.LENGTH_LONG).show()
         }
     }
 
-    fun requestSave(background: ImageBackground) {
+    fun requestSave(choice: ExportChoice) {
         val needsPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
             PackageManager.PERMISSION_GRANTED
         if (needsPermission) {
-            pendingSave = background
+            pendingSave = choice
             permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         } else {
-            saveToGallery(background)
+            saveExport(choice)
         }
     }
 
@@ -144,7 +162,7 @@ fun BoardScreen(
         ExportDialog(
             strokes = board.strokes,
             onSave = { showExport = false; requestSave(it) },
-            onShare = { showExport = false; exporter.share(board.strokes, session.name, it) },
+            onShare = { showExport = false; shareExport(it) },
             onDismiss = { showExport = false },
         )
     }
@@ -233,7 +251,7 @@ private fun BoardTopBar(
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     // Both need something on the board to act on.
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.export_as_image)) },
+                        text = { Text(stringResource(R.string.export_menu)) },
                         enabled = hasStrokes,
                         onClick = { menuOpen = false; onExport() },
                     )

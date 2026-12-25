@@ -9,24 +9,36 @@ import androidx.compose.runtime.setValue
 import com.example.mathboard.R
 import com.example.mathboard.canvas.Stroke
 import com.example.mathboard.export.BoardImageRenderer
+import com.example.mathboard.export.BoardPdfRenderer
+import com.example.mathboard.export.ExportFiles
+import com.example.mathboard.export.ExportFormat
 import com.example.mathboard.export.ExportNames
 import com.example.mathboard.export.ImageBackground
 import com.example.mathboard.export.ImageSaver
+import com.example.mathboard.export.LatexExport
+import com.example.mathboard.export.LatexOptions
+import com.example.mathboard.export.toExportStrokes
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
+
+/** A finished export waiting to be handed to the share sheet. */
+data class ShareRequest(val uri: Uri, val format: ExportFormat)
 
 /**
- * Runs image exports in the background and reports the outcome through observable state.
+ * Runs exports (PNG image, PDF document, LaTeX source) in the background and
+ * reports the outcome through observable state.
  *
  * Owned by [AppViewModel], so an export keeps going if you leave the board and its result is
  * still reported. The strokes passed in are an immutable snapshot taken when you tap the
- * button, so drawing while it renders can't affect the image.
+ * button, so drawing while it renders can't affect the result.
  *
- * Rendering runs on [Dispatchers.Default] and file/MediaStore work on [Dispatchers.IO];
- * state is only ever written on the main thread.
+ * Rendering/generation runs on [Dispatchers.Default] and file/MediaStore work on
+ * [Dispatchers.IO]; state is only ever written on the main thread.
  */
 class ExportController(
     private val context: Context,
@@ -40,15 +52,15 @@ class ExportController(
     var message by mutableStateOf<String?>(null)
         private set
 
-    /** A finished image waiting to be handed to the share sheet; cleared by [consumeShare]. */
-    var shareUri by mutableStateOf<Uri?>(null)
+    /** A finished export waiting for the share sheet; cleared by [consumeShare]. */
+    var shareRequest by mutableStateOf<ShareRequest?>(null)
         private set
 
-    /** Renders the board and saves it to the gallery. */
+    /** Renders the board as a PNG and saves it to the gallery. */
     fun saveToGallery(strokes: List<Stroke>, boardName: String, background: ImageBackground) {
         launchExport {
             val name = ExportNames.fileName(boardName, System.currentTimeMillis())
-            val bitmap = render(strokes, background)
+            val bitmap = renderImage(strokes, background)
             try {
                 withContext(Dispatchers.IO) { ImageSaver.saveToGallery(context, bitmap, name) }
             } finally {
@@ -58,17 +70,54 @@ class ExportController(
         }
     }
 
-    /** Renders the board, writes it to the cache and asks the UI to open the share sheet. */
-    fun share(strokes: List<Stroke>, boardName: String, background: ImageBackground) {
+    /** Renders the board as a PNG, writes it to the cache and asks the UI to share it. */
+    fun shareImage(strokes: List<Stroke>, boardName: String, background: ImageBackground) {
         launchExport {
             val name = ExportNames.fileName(boardName, System.currentTimeMillis())
-            val bitmap = render(strokes, background)
+            val bitmap = renderImage(strokes, background)
             val uri = try {
                 withContext(Dispatchers.IO) { ImageSaver.writeToCache(context, bitmap, name) }
             } finally {
                 bitmap.recycle()
             }
-            shareUri = uri
+            shareRequest = ShareRequest(uri, ExportFormat.Png)
+        }
+    }
+
+    /**
+     * Generates a PDF or LaTeX document and saves it to Downloads/MathBoard.
+     * [includeGrid] only applies to LaTeX.
+     */
+    fun saveDocument(
+        strokes: List<Stroke>,
+        boardName: String,
+        format: ExportFormat,
+        includeGrid: Boolean,
+    ) {
+        launchExport {
+            val name = ExportNames.fileName(boardName, System.currentTimeMillis())
+            val bytes = generateDocument(strokes, boardName, format, includeGrid)
+            withContext(Dispatchers.IO) {
+                ExportFiles.saveToDownloads(context, bytes, name, format)
+            }
+            message = context.getString(R.string.export_saved_downloads)
+        }
+    }
+
+    /** Generates a PDF or LaTeX document, caches it and asks the UI to share it. */
+    fun shareDocument(
+        strokes: List<Stroke>,
+        boardName: String,
+        format: ExportFormat,
+        includeGrid: Boolean,
+    ) {
+        launchExport {
+            val name = ExportNames.fileName(boardName, System.currentTimeMillis())
+            val bytes = generateDocument(strokes, boardName, format, includeGrid)
+            val uri = withContext(Dispatchers.IO) {
+                ExportFiles.writeToCache(context, bytes, name, format)
+            }
+            shareRequest = ShareRequest(uri, format)
         }
     }
 
@@ -77,11 +126,31 @@ class ExportController(
     }
 
     fun consumeShare() {
-        shareUri = null
+        shareRequest = null
     }
 
-    private suspend fun render(strokes: List<Stroke>, background: ImageBackground) =
+    private suspend fun renderImage(strokes: List<Stroke>, background: ImageBackground) =
         withContext(Dispatchers.Default) { BoardImageRenderer.render(strokes, background) }
+
+    private suspend fun generateDocument(
+        strokes: List<Stroke>,
+        boardName: String,
+        format: ExportFormat,
+        includeGrid: Boolean,
+    ): ByteArray = withContext(Dispatchers.Default) {
+        val dateLabel = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date())
+        when (format) {
+            ExportFormat.Pdf -> BoardPdfRenderer.render(strokes, boardName, dateLabel)
+            ExportFormat.Tex -> LatexExport.generate(
+                strokes = strokes.toExportStrokes(),
+                title = boardName,
+                dateLabel = dateLabel,
+                options = LatexOptions(includeGrid = includeGrid),
+            ).toByteArray(Charsets.UTF_8)
+            ExportFormat.Png ->
+                throw IllegalArgumentException("PNG goes through saveToGallery/shareImage")
+        }
+    }
 
     private fun launchExport(block: suspend () -> Unit) {
         if (busy) {
