@@ -1,4 +1,4 @@
-# Architecture (Phase 3)
+# Architecture (Phase 3b)
 
 ## Data flow
 
@@ -30,7 +30,7 @@ Panning and zooming only replace the matrix; strokes are never modified.
 |---|---|
 | `canvas` | `Stroke`/`StrokePoint`/`StrokeKind`, `ArrowShape`, `StrokeHistory`, `Viewport`, `LiveStroke`, `CanvasInputHandler`, `GridBackground`, `WhiteboardCanvas` |
 | `tools` | `ToolType`, `ToolSettings`, `PenPalette`, `StrokeEraser`, geometry helpers |
-| `export` | `BoardDocument`/`BoardInfo`, `BoardJson` (format), `BoardStore` (files), `BoardImageRenderer` (bitmap), `ImageSaver` (gallery/share), `ExportNames` |
+| `export` | `BoardDocument`/`BoardInfo`, `BoardJson` (format), `BoardStore` (files), `BoardImageRenderer` (PNG), `BoardPdfRenderer` (vector PDF), `LatexExport` (.tex/TikZ), pure planning/geometry (`PdfExportPlan`, `ExportGeometry`, `StrokeSimplify`, `ExportFormat`), `ImageSaver` (gallery), `ExportFiles` (Downloads/share), `ExportNames` |
 | `ui` | `MainActivity`, `AppViewModel`, `BoardSession`, `ExportController`, `AppRoot`, `BoardListScreen`, `BoardScreen`, `BoardToolbar`, `ColorControls`, `ExportDialog`, theme |
 
 `canvas` and `tools` depend on each other (the input handler uses tools; the eraser uses
@@ -81,34 +81,52 @@ app goes to the background (`MainActivity.onStop`), and when you leave a board. 
 saved at the next of those. All disk I/O runs on one background thread, in order. If a save
 fails, "Not saved" appears in the top bar and the next trigger retries.
 
-## Image export
+## Export
+
+Full details in [EXPORT.md](EXPORT.md). In short:
 
 ```
-BoardScreen ─ Export dialog ─▶ ExportController ─▶ BoardImageRenderer.render()   (Dispatchers.Default)
-                                      │                     │ Bitmap
-                                      │                     ▼
-                                      ├─▶ ImageSaver.saveToGallery()  (MediaStore, Dispatchers.IO)
-                                      └─▶ ImageSaver.writeToCache() ─▶ share sheet (FileProvider)
+BoardScreen ─ Export dialog ─▶ ExportController ─┬─▶ BoardImageRenderer.render()  (PNG)
+                                                  ├─▶ BoardPdfRenderer.render()    (vector PDF)
+                                                  └─▶ LatexExport.generate()       (.tex/TikZ)
+                                      │  bytes / bitmap        (Dispatchers.Default)
+                                      ▼
+                          ImageSaver.saveToGallery()      (PNG, MediaStore Pictures)
+                          ExportFiles.saveToDownloads()   (PDF/LaTeX, MediaStore Downloads)
+                          ExportFiles.writeToCache() ─▶ share sheet (FileProvider)
 ```
 
-- **Full bounds:** the image rectangle is the union of every stroke's bounds (which include half
+- **Full bounds:** every format exports the union of all strokes' bounds (which include half
   the line width and the arrowhead) plus a 24-unit margin. What is on screen is irrelevant.
-- **Same pixels as the screen:** the renderer reuses `addSmoothedStroke` / `addArrow`, so exported
-  strokes have exactly the on-screen shape. It builds its own paths because a stroke's cached
-  `Path` belongs to the UI thread.
-- **Size:** 1 world unit = 1 px (what you saw at 100% zoom). Small drawings are scaled up so the long
-  side is at least 1024 px, and huge ones are scaled down to at most 8192 px on the long side and
-  16 megapixels in total, so the bitmap fits in memory. The dialog shows the final size.
-- **Background:** *White* fills the bitmap first; *Transparent* leaves the alpha channel empty.
-- **Gallery (MediaStore):** Android 10+ writes to Pictures/MathBoard with no permission, using
-  `IS_PENDING` so the gallery never shows a half-written file. Android 8-9 needs
-  `WRITE_EXTERNAL_STORAGE` (declared with `maxSdkVersion="28"`, requested at runtime only when
-  needed) and saves to the root of Pictures. A failed write deletes its MediaStore row.
-- **Share:** the PNG is written to `cache/exports/` and exposed through a `FileProvider`
-  (`res/xml/file_paths.xml` limits it to that folder). Files older than a day are removed.
-- **Snapshot:** the stroke list is immutable, so drawing while an export runs can't change the image.
-  `ExportController` lives in `AppViewModel`, so leaving the board doesn't cancel an export.
-  A progress spinner shows while it works; one export runs at a time.
+- **Pure logic first:** page layout/tiling (`PdfExportPlanner`), TikZ generation and LaTeX
+  escaping (`LatexExport`), stroke simplification (`StrokeSimplify`, Ramer–Douglas–Peucker)
+  and the shared geometry (`ExportGeometry`) have no Android/Compose dependencies and are
+  unit-tested on the JVM. `StrokeExportAdapter` converts board strokes to that pure shape;
+  only the final drawing/file work touches Android (`BoardPdfRenderer`, `ExportFiles`).
+- **PNG:** as before — same stroke geometry as the screen (`addSmoothedStroke` / `addArrow`,
+  own paths because a stroke's cached `Path` belongs to the UI thread), white/transparent
+  background, size clamped to 1024–8192 px on the long side and 16 MP.
+- **PDF:** vector paths via `PdfDocument`, A4 portrait/landscape (fewer pages wins),
+  title/date header and page-number footer on every page. A board that fits one page at the
+  natural 0.5 pt/world-unit scale is enlarged to fill it (capped at 2 pt/unit, centred);
+  a bigger board is tiled over pages at the natural scale (strokes clipped at page edges,
+  so pages join up), capped at 64 pages with scale-down beyond that.
+- **LaTeX:** a compilable article + geometry + TikZ document; the board is scaled into a
+  17 × 21.5 cm picture (y-axis flipped for TikZ), one `\draw` per stroke, colours/widths/
+  opacity preserved, arrows with heads, optional world-aligned grid. Freehand points are
+  simplified so the file stays small. Title/date are LaTeX-escaped. Handwriting is not
+  recognised — there are no text elements in the model, so ink stays ink.
+- **Saving:** PNG to the gallery (Pictures/MathBoard), PDF/LaTeX to Downloads/MathBoard,
+  both via MediaStore on Android 10+ with `IS_PENDING` and no permission. Android 8-9 needs
+  `WRITE_EXTERNAL_STORAGE` (declared with `maxSdkVersion="28"`, requested only when saving)
+  and writes a plain file. A failed MediaStore write deletes its row.
+- **Share:** the file is written to `cache/exports/` and exposed through a `FileProvider`
+  (`res/xml/file_paths.xml` limits it to that folder) with the format's MIME type
+  (`image/png`, `application/pdf`, `text/x-tex`). Files older than a day are removed, and
+  same-second exports are uniquified rather than overwritten.
+- **Snapshot:** the stroke list is immutable, so drawing while an export runs can't change
+  the result. `ExportController` lives in `AppViewModel`, so leaving the board doesn't
+  cancel an export. A progress spinner shows while it works; one export runs at a time.
 
 ## Known limitations
 
@@ -119,8 +137,9 @@ BoardScreen ─ Export dialog ─▶ ExportController ─▶ BoardImageRenderer.
 - The live stroke path is rebuilt per sample; make it incremental if very long strokes lag.
 - Starting a pan at the very screen edge can trigger the system back gesture.
 - Undo history and toolbar selection are not saved; strokes, name and view are.
-- Exported images contain strokes only (no grid). The export size is automatic; there is no resolution picker yet.
-- On Android 8-9 the gallery image lands in Pictures rather than a MathBoard subfolder.
+- Exported images/PDFs contain strokes only (no grid; LaTeX has an optional grid). Export sizing is automatic; there is no resolution/page-size picker yet.
+- LaTeX export keeps handwriting as TikZ ink; it does not recognise maths or text. Characters pdfLaTeX cannot typeset in a board name become `?` in the .tex title.
+- On Android 8-9 the gallery image lands in Pictures rather than a MathBoard subfolder (documents still go to Downloads/MathBoard).
 - Saving rewrites the whole board file; very large boards (tens of MB) would want incremental saving.
 - The UI follows the gui-design design tokens (dark default, light variant, one accent,
   14/9/7 dp radii, outline icons) mapped onto Material3 in `ui/theme/Theme.kt`. The canvas
