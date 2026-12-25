@@ -73,6 +73,32 @@ class BoardJsonTest {
     }
 
     @Test
+    fun corruptStrokeIsSkippedNotFatal() {
+        // A stroke missing "pts" used to throw out of decode() and lose the
+        // whole board, despite the "one bad stroke" promise.
+        val text = BoardJson.encode(doc)
+            .replaceFirst(Regex("\"pts\":\\[[^]]*]"), "\"pts\":null")
+        val decoded = BoardJson.decode(text)
+        assertEquals(listOf("stroke-2"), decoded.strokes.map { it.id })
+    }
+
+    @Test
+    fun duplicateStrokeIdsKeepOnlyTheFirst() {
+        val dup = doc.copy(strokes = listOf(freehand, freehand.copy(width = 9f)))
+        val decoded = BoardJson.decode(BoardJson.encode(dup))
+        assertEquals(1, decoded.strokes.size)
+        assertEquals(3f, decoded.strokes.single().width, 0f)
+    }
+
+    @Test
+    fun nonFiniteStrokeWidthIsSkipped() {
+        val text = BoardJson.encode(doc)
+            .replaceFirst(Regex("\"width\":3(\\.0)?\\b"), "\"width\":1e999")
+        val decoded = BoardJson.decode(text)
+        assertEquals(listOf("stroke-2"), decoded.strokes.map { it.id })
+    }
+
+    @Test
     fun newerFormatVersionIsRejected() {
         val text = BoardJson.encode(doc).replace("\"version\":1", "\"version\":99")
         assertThrows(BoardFormatException::class.java) { BoardJson.decode(text) }

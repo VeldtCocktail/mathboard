@@ -40,6 +40,16 @@ class ExportNamesTest {
     }
 
     @Test
+    fun truncationDoesNotSplitSurrogatePairs() {
+        // 59 letters + an astral-plane letter (2 UTF-16 units) + more:
+        // cutting at 60 units must not leave a lone high surrogate.
+        val name = "a".repeat(59) + "\uD835\uDD18" + "b".repeat(20)
+        val cleaned = ExportNames.sanitize(name)
+        assertTrue(cleaned.length <= 60)
+        assertTrue(cleaned.none { it.isHighSurrogate() })
+    }
+
+    @Test
     fun fileNameHasATimestampSuffix() {
         val name = ExportNames.fileName("My board", 0L)
         assertTrue(name.startsWith("My_board-"))

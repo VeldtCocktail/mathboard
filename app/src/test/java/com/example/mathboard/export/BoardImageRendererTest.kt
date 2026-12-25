@@ -90,6 +90,12 @@ class BoardImageRendererTest {
     }
 
     @Test
+    fun extremeCoordinatesHaveNoExportPlan() {
+        // Width overflows to Infinity; a 1x1 "plan" would be a lie.
+        assertNull(BoardImageRenderer.plan(listOf(line(-3e38f, 0f, 3e38f, 0f))))
+    }
+
+    @Test
     fun dimensionsAreNeverZero() {
         val dot = Stroke(
             points = listOf(StrokePoint(5f, 5f, 0L)),
