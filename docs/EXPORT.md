@@ -1,15 +1,17 @@
 # Export
 
 **More (⋮) → Export…** exports the whole board (every stroke, not just what is
-on screen) in one of three formats, then either saves it or shares it through
+on screen) in one of five formats, then either saves it or shares it through
 the Android share sheet. File names are `<board name>-<yyyyMMdd-HHmmss>.<ext>`
 (board name sanitised by `ExportNames`).
 
 | Format | MIME type | Save destination | Share |
 |---|---|---|---|
+| PDF — recognised text | `application/pdf` | Downloads/MathBoard | cache file + FileProvider |
+| LaTeX — recognised text | `text/x-tex` | Downloads/MathBoard | cache file + FileProvider |
 | PNG image | `image/png` | Gallery: Pictures/MathBoard (Android 10+) | cache file + FileProvider |
-| PDF document | `application/pdf` | Downloads/MathBoard | cache file + FileProvider |
-| LaTeX source | `text/x-tex` | Downloads/MathBoard | cache file + FileProvider |
+| PDF — drawing (strokes) | `application/pdf` | Downloads/MathBoard | cache file + FileProvider |
+| LaTeX — drawing | `text/x-tex` | Downloads/MathBoard | cache file + FileProvider |
 
 On Android 10+ saving needs no permission (MediaStore, `IS_PENDING` until the
 file is fully written). On Android 8–9 the app asks for
@@ -20,8 +22,34 @@ export does not affect it.
 
 The board file format is unchanged by export — see
 [FILE_FORMAT.md](FILE_FORMAT.md). The board model has no text elements
-(strokes only), so nothing in any export is recognised text: handwriting stays
-as ink in all three formats.
+(strokes only); the two *recognised text* formats run handwriting recognition
+over the strokes at export time, the drawing formats keep the ink as drawn.
+
+## Recognised text (PDF / LaTeX)
+
+On-device ML Kit Digital Ink Recognition (`recognition/InkRecognizer.kt`,
+French `fr-FR` by default, English `en-US` optional). Freehand strokes are
+grouped into lines by vertical overlap (`recognition/LineGrouping.kt`,
+unit-tested; arrow strokes are skipped), each line is recognised with a
+writing area and the previous line as pre-context, and paragraph breaks come
+from large vertical gaps. The recognised text opens in an **editable preview**
+so mistakes can be corrected before anything is written.
+
+The language model (~20 MB per language) is downloaded once via
+`RemoteModelManager` — that first download needs network (hence the
+`INTERNET` permission); afterwards recognition is fully offline. If the
+model cannot be downloaded, the export fails with a clear message and the
+drawing formats remain available.
+
+- **Text PDF** (`export/TextPdfRenderer.kt`): typeset A4 with real,
+  selectable text (`Canvas.drawText`, wrapped/paginated by the pure
+  `export/TextLayout.kt`), title/date header, page footer.
+- **Text LaTeX** (`export/TextLatexExport.kt`): article + babel + amsmath;
+  prose is escaped, equation-looking lines become `\[ … \]` with
+  conversions (`x^2`→`x^{2}`, `sqrt(2)`→`\sqrt{2}`, `1/2`→`\frac{1}{2}`,
+  `<=`/`>=`/`!=`, Greek words, `*`→`\cdot`). It is a heuristic, not a maths
+  parser: complex notation (fractions drawn with a bar, matrices, integrals
+  with limits) will need manual fixing in the preview or the .tex.
 
 ## PNG
 
