@@ -3,8 +3,8 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- A simple "+ / =" mark inside the adaptive-icon safe zone. -->
-    <path android:fillColor="#FFFFFF" android:pathData="M38,52h32v4H38z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M52,38h4v32h-4z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M38,74h32v4H38z" />
+    <!-- A simple "+ / =" mark in the accent token, inside the adaptive-icon safe zone. -->
+    <path android:fillColor="#8B9DFF" android:pathData="M38,52h32v4H38z" />
+    <path android:fillColor="#8B9DFF" android:pathData="M52,38h4v32h-4z" />
+    <path android:fillColor="#8B9DFF" android:pathData="M38,74h32v4H38z" />
 </vector>
