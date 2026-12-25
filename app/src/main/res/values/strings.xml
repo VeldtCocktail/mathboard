@@ -15,6 +15,7 @@
     <string name="cancel">Cancel</string>
     <string name="error_open_board">Couldn’t open that board.</string>
     <string name="error_rename">Couldn’t rename that board.</string>
+    <string name="error_delete">Couldn’t delete that board.</string>
     <plurals name="stroke_count">
         <item quantity="one">%d stroke</item>
         <item quantity="other">%d strokes</item>
@@ -53,6 +54,9 @@
     <string name="tool_arrow">Arrow</string>
     <string name="curved_arrow">Curved arrow</string>
     <string name="stroke_width_value">Width: %1$d dp</string>
+    <string name="stroke_width">Stroke width</string>
+    <string name="pen_color">Pen color</string>
+    <string name="export_in_progress">An export is already running.</string>
 
     <!-- Colors -->
     <string name="color_black">Black</string>
