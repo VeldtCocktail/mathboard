@@ -24,7 +24,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Lets other apps read exported PNGs from our cache through the share sheet. -->
+        <!-- Lets other apps read exported files (PNG/PDF/LaTeX) from our cache through the share sheet. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
