@@ -47,8 +47,10 @@ fun WhiteboardCanvas(
     onStrokeCompleted: (Stroke) -> Unit,
     onStrokesErased: (Set<String>) -> Unit,
     modifier: Modifier = Modifier,
-    paperColor: Color = Color.White,
-    gridColor: Color = Color(0xFFE3E6EA),
+    // Light "paper" (gui-design light bg/border tokens) in both themes:
+    // boards are mostly black ink and would vanish on a dark board.
+    paperColor: Color = Color(0xFFF4F5F7),
+    gridColor: Color = Color(0xFFD8DBE2),
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
@@ -144,7 +146,7 @@ fun WhiteboardCanvas(
         eraser.cursor?.let { world ->
             val center = viewport.worldToScreen(world.x, world.y)
             drawCircle(
-                color = Color(0x99000000),
+                color = Color(0xCC4F6BED), // light-theme accent, visible on paper
                 radius = eraserRadiusPx,
                 center = center,
                 style = DrawStroke(width = 2f),

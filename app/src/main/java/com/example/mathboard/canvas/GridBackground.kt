@@ -18,6 +18,7 @@ internal fun DrawScope.drawGrid(
     minPixelSpacing: Float = 24f,
 ) {
     val scale = viewport.scale
+    if (!scale.isFinite() || scale <= 0f) return
     var spacing = baseSpacing
     while (spacing * scale < minPixelSpacing) spacing *= 2f
 
