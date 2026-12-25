@@ -102,7 +102,14 @@ class Viewport(
      * step keeps the content "stuck" to the fingers.
      */
     fun transformBy(fromFocal: Offset, toFocal: Offset, zoom: Float) {
+        // A NaN/infinite zoom or focal point would poison the matrix for good
+        // (and make drawGrid loop forever); ignore such a step instead.
+        if (!zoom.isFinite() || zoom <= 0f) return
+        if (!fromFocal.x.isFinite() || !fromFocal.y.isFinite() ||
+            !toFocal.x.isFinite() || !toFocal.y.isFinite()
+        ) return
         val current = scale
+        if (!current.isFinite() || current <= 0f) return
         val factor = (current * zoom).coerceIn(minScale, maxScale) / current
 
         val next = Matrix(matrix)

@@ -48,6 +48,12 @@ data class Stroke(
 ) {
     init {
         require(points.isNotEmpty()) { "A stroke needs at least one point" }
+        // Non-finite geometry poisons bounds, the grid, export sizing and JSON encoding
+        // (org.json refuses NaN/Infinity), so reject it at the model boundary.
+        require(width.isFinite() && width > 0f) { "Stroke width must be positive and finite" }
+        require(points.all { it.x.isFinite() && it.y.isFinite() && it.pressure.isFinite() }) {
+            "Stroke points must be finite"
+        }
         if (kind == StrokeKind.Arrow) {
             require(points.size == 2 || points.size == 3) { "An arrow needs 2 or 3 points" }
         }
