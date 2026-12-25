@@ -5,6 +5,8 @@ import java.io.BufferedWriter
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStreamWriter
+import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -40,24 +42,41 @@ class BoardStore(private val directory: File) {
     /** Atomically writes [doc]. Synchronized so two saves of the same board can't interleave. */
     @Synchronized
     fun save(doc: BoardDocument) {
+        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+            throw IOException("Cannot create board directory ${directory.name}")
+        }
         val target = fileFor(doc.id)
         val temp = File(directory, "${doc.id}.json.tmp")
-        FileOutputStream(temp).use { stream ->
-            val writer = BufferedWriter(OutputStreamWriter(stream, Charsets.UTF_8))
-            BoardJson.write(doc, writer)
-            writer.flush()
-            stream.fd.sync() // make sure the bytes are on disk before we rename
+        try {
+            FileOutputStream(temp).use { stream ->
+                val writer = BufferedWriter(OutputStreamWriter(stream, Charsets.UTF_8))
+                BoardJson.write(doc, writer)
+                writer.flush()
+                stream.fd.sync() // make sure the bytes are on disk before we rename
+            }
+            try {
+                Files.move(
+                    temp.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE,
+                )
+            } catch (e: AtomicMoveNotSupportedException) {
+                // Some filesystems cannot rename atomically; a plain replace
+                // is still far better than failing every save.
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            // No-op after a successful move; removes the partial file after a failure.
+            temp.delete()
         }
-        Files.move(
-            temp.toPath(),
-            target.toPath(),
-            StandardCopyOption.REPLACE_EXISTING,
-            StandardCopyOption.ATOMIC_MOVE,
-        )
     }
 
-    fun delete(id: String) {
-        fileFor(id).delete()
+    /** @return true if the board file is gone afterwards. */
+    fun delete(id: String): Boolean {
+        File(directory, "$id.json.tmp").delete()
+        val file = fileFor(id)
+        return !file.exists() || file.delete()
     }
 
     /** Ids are UUIDs we generate, but never trust a string that becomes a file name. */

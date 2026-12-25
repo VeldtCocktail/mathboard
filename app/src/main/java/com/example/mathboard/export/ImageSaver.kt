@@ -79,9 +79,18 @@ object ImageSaver {
     fun writeToCache(context: Context, bitmap: Bitmap, fileName: String): Uri {
         val dir = File(context.cacheDir, CACHE_SUBDIR).apply { mkdirs() }
         val cutoff = System.currentTimeMillis() - CACHE_MAX_AGE_MS
-        dir.listFiles()?.forEach { if (it.lastModified() < cutoff) it.delete() }
+        dir.listFiles()?.forEach { if (it.isFile && it.lastModified() < cutoff) it.delete() }
 
-        val file = File(dir, "$fileName.png")
+        // fileName comes from ExportNames.sanitize, but never trust a string that
+        // becomes a path: strip any directory part before joining.
+        val base = File(fileName).name.ifEmpty { "MathBoard" }
+        var file = File(dir, "$base.png")
+        var suffix = 1
+        while (file.exists()) {
+            // Two shares in the same second must not overwrite the file a
+            // previous share sheet may still be reading.
+            file = File(dir, "$base-${suffix++}.png")
+        }
         FileOutputStream(file).use { out ->
             if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
                 throw IOException("PNG encoding failed")

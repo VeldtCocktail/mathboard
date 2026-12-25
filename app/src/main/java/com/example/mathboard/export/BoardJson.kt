@@ -64,8 +64,12 @@ object BoardJson {
             checkHeader(root)
             val array = root.getJSONArray("strokes")
             val strokes = ArrayList<Stroke>(array.length())
+            val seenIds = HashSet<String>()
             for (i in 0 until array.length()) {
-                strokeFromJson(array.getJSONObject(i))?.let(strokes::add)
+                // Duplicate ids would make erase/undo remove several strokes at once,
+                // so keep only the first stroke with each id.
+                val stroke = strokeFromJson(array.optJSONObject(i)) ?: continue
+                if (seenIds.add(stroke.id)) strokes.add(stroke)
             }
             return BoardDocument(
                 id = root.getString("id"),
@@ -93,7 +97,7 @@ object BoardJson {
                 name = root.getString("name"),
                 createdAt = root.getLong("createdAt"),
                 modifiedAt = root.getLong("modifiedAt"),
-                strokeCount = root.optInt("strokeCount", 0),
+                strokeCount = root.optInt("strokeCount", 0).coerceAtLeast(0),
             )
         } catch (e: JSONException) {
             throw BoardFormatException("Unreadable board header", e)
@@ -113,7 +117,9 @@ object BoardJson {
     private fun viewFrom(root: JSONObject): ViewState {
         val v = root.optJSONArray("view") ?: return ViewState.Identity
         if (v.length() < 3) return ViewState.Identity
-        return ViewState(v.getDouble(0).toFloat(), v.getDouble(1).toFloat(), v.getDouble(2).toFloat())
+        val view = ViewState(v.getDouble(0).toFloat(), v.getDouble(1).toFloat(), v.getDouble(2).toFloat())
+        val finite = view.scale.isFinite() && view.translateX.isFinite() && view.translateY.isFinite()
+        return if (finite) view else ViewState.Identity
     }
 
     private fun strokeToJson(stroke: Stroke): JSONObject {
@@ -135,8 +141,23 @@ object BoardJson {
     }
 
     /** Returns null for strokes we can't understand, so one bad stroke doesn't lose the board. */
-    private fun strokeFromJson(json: JSONObject): Stroke? {
+    private fun strokeFromJson(json: JSONObject?): Stroke? {
+        if (json == null) return null
+        // Everything is inside the try: a stroke missing "t0"/"pts"/"color" (or with
+        // non-finite numbers, which Stroke rejects) is skipped, not fatal to the board.
+        return try {
+            strokeFromJsonChecked(json)
+        } catch (e: JSONException) {
+            null
+        } catch (e: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private fun strokeFromJsonChecked(json: JSONObject): Stroke? {
         val kind = kindFromName(json.optString("kind")) ?: return null
+        val id = json.getString("id")
+        if (id.isBlank()) return null
         val t0 = json.getLong("t0")
         val pts = json.getJSONArray("pts")
         val points = ArrayList<StrokePoint>(pts.length() / STRIDE)
@@ -152,17 +173,13 @@ object BoardJson {
             )
             i += STRIDE
         }
-        return try {
-            Stroke(
-                points = points,
-                colorArgb = json.getInt("color"),
-                width = json.getDouble("width").toFloat(),
-                id = json.getString("id"),
-                kind = kind,
-            )
-        } catch (e: IllegalArgumentException) {
-            null // e.g. empty points
-        }
+        return Stroke(
+            points = points,
+            colorArgb = json.getInt("color"),
+            width = json.getDouble("width").toFloat(),
+            id = id,
+            kind = kind,
+        )
     }
 
     private fun kindName(kind: StrokeKind) = when (kind) {

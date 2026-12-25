@@ -86,6 +86,9 @@ object BoardImageRenderer {
 
         val width = right - left
         val height = bottom - top
+        // Extreme coordinates can overflow to Infinity here; there is no sane
+        // bitmap for that, so report "nothing exportable" instead of a 1x1 plan.
+        if (!width.isFinite() || !height.isFinite() || width <= 0f || height <= 0f) return null
         val longSide = max(width, height)
 
         var scale = 1f
