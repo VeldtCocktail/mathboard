@@ -1,5 +1,6 @@
 package com.example.mathboard.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.mathboard.R
 import com.example.mathboard.tools.ToolSettings
@@ -47,15 +50,17 @@ fun BoardToolbar(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
-        tonalElevation = 3.dp,
-        shadowElevation = 4.dp,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         // Scrolls sideways instead of overflowing on narrow screens.
         Row(
             modifier = Modifier
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ToolToggle(
@@ -111,8 +116,10 @@ private fun ToolToggle(
         checked = checked,
         onCheckedChange = { onClick() },
         colors = IconButtonDefaults.iconToggleButtonColors(
-            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            // Selected = accent at ~15% with accent icon, per the skill.
+            checkedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+            checkedContentColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
     ) {
         Icon(painterResource(iconRes), stringResource(labelRes))
@@ -124,8 +131,12 @@ private fun ToolToggle(
 private fun WidthButton(settings: ToolSettings) {
     var open by remember { mutableStateOf(false) }
 
+    val widthLabel = stringResource(R.string.stroke_width)
     Box {
-        IconButton(onClick = { open = true }) {
+        IconButton(
+            onClick = { open = true },
+            modifier = Modifier.semantics { contentDescription = widthLabel },
+        ) {
             // Dot diameter = stroke width, clamped so it always fits the 24dp icon area.
             Box(
                 modifier = Modifier
@@ -140,7 +151,11 @@ private fun WidthButton(settings: ToolSettings) {
                     .width(240.dp)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
-                Text(stringResource(R.string.stroke_width_value, settings.widthDp.roundToInt()))
+                Text(
+                    stringResource(R.string.stroke_width_value, settings.widthDp.roundToInt()),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Slider(
                     value = settings.widthDp,
                     onValueChange = { settings.widthDp = it },

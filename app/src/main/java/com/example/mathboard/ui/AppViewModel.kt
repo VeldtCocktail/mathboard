@@ -13,6 +13,7 @@ import com.example.mathboard.export.BoardDocument
 import com.example.mathboard.export.BoardInfo
 import com.example.mathboard.export.BoardStore
 import com.example.mathboard.tools.ToolSettings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
@@ -70,6 +71,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var opening = false
     private var saveJob: Job? = null
 
+    /**
+     * Bumped every time a session starts. Async save results carry the
+     * generation they belong to, so a slow save of a board the user has
+     * already closed cannot mark the *next* board as unsaved (or saved).
+     */
+    private var sessionGeneration = 0
+
     // What was last handed to the writer, to skip saves when nothing changed.
     private var savedRevision = 0
     private var savedView = ViewState.Identity
@@ -85,7 +93,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val now = System.currentTimeMillis()
         val doc = BoardDocument(
             id = UUID.randomUUID().toString(),
-            name = string(R.string.default_board_name, boards.size + 1),
+            name = string(R.string.default_board_name, nextBoardNumber()),
             createdAt = now,
             modifiedAt = now,
             view = ViewState.Identity,
@@ -95,12 +103,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         persist(doc) // write the empty board now so it appears in the list
     }
 
+    /** Smallest positive N whose "Board N" is not already taken (deletions leave gaps). */
+    private fun nextBoardNumber(): Int {
+        val taken = boards.mapTo(HashSet()) { it.name }
+        var n = 1
+        while (string(R.string.default_board_name, n) in taken) n++
+        return n
+    }
+
     fun openBoard(id: String) {
         if (session != null || opening) return
         opening = true
         viewModelScope.launch {
             try {
                 startSession(withContext(ioDispatcher) { store.load(id) })
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Could not open board $id", e)
                 message = string(R.string.error_open_board)
@@ -111,14 +129,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun deleteBoard(id: String) {
+        if (session?.id == id || opening) return
         viewModelScope.launch {
-            withContext(ioDispatcher) {
+            val ok = withContext(ioDispatcher) {
                 try {
                     store.delete(id)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "Could not delete board $id", e)
+                    false
                 }
             }
+            if (!ok) message = string(R.string.error_delete)
             refreshBoards()
         }
     }
@@ -131,6 +154,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     store.save(store.load(id).copy(name = trimmed))
                     true
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "Could not rename board $id", e)
                     false
@@ -162,8 +187,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startSession(doc: BoardDocument) {
+        sessionGeneration++
         savedRevision = 0
         savedView = doc.view
+        saveFailed = false
         session = BoardSession(doc, onEdited = ::scheduleSave)
     }
 
@@ -186,15 +213,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun persist(doc: BoardDocument) {
+        val generation = sessionGeneration
         viewModelScope.launch {
             val ok = withContext(ioDispatcher) {
                 try {
                     store.save(doc)
                     true
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "Save failed", e)
                     false
                 }
+            }
+            // Only the still-open board's result may touch its save state.
+            // A failure for a board already closed is still worth reporting.
+            if (generation != sessionGeneration) {
+                if (!ok) message = string(R.string.save_failed)
+                return@launch
             }
             saveFailed = !ok
             if (!ok) savedRevision = -1 // forces a retry on the next flush

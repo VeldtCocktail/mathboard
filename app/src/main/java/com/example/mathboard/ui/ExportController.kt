@@ -84,7 +84,10 @@ class ExportController(
         withContext(Dispatchers.Default) { BoardImageRenderer.render(strokes, background) }
 
     private fun launchExport(block: suspend () -> Unit) {
-        if (busy) return
+        if (busy) {
+            message = context.getString(R.string.export_in_progress)
+            return
+        }
         busy = true
         scope.launch {
             try {

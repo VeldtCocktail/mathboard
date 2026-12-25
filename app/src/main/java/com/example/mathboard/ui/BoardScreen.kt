@@ -6,6 +6,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -155,7 +156,10 @@ fun BoardScreen(
             text = { Text(stringResource(R.string.clear_message)) },
             confirmButton = {
                 TextButton(onClick = { session.clear(); confirmClear = false }) {
-                    Text(stringResource(R.string.clear_confirm))
+                    Text(
+                        stringResource(R.string.clear_confirm),
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             },
             dismissButton = {
@@ -186,9 +190,11 @@ private fun BoardTopBar(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        tonalElevation = 3.dp,
-        shadowElevation = 4.dp,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
@@ -211,6 +217,7 @@ private fun BoardTopBar(
                     text = stringResource(R.string.save_failed),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(end = 8.dp),
                 )
             }
             IconButton(onClick = onUndo, enabled = canUndo) {

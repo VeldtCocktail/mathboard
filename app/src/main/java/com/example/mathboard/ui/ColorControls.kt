@@ -2,7 +2,7 @@ package com.example.mathboard.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +32,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.mathboard.R
@@ -47,8 +50,12 @@ fun ColorButton(settings: ToolSettings) {
     var open by remember { mutableStateOf(false) }
     var editingCustom by remember { mutableStateOf(false) }
 
+    val colorLabel = stringResource(R.string.pen_color)
     Box {
-        IconButton(onClick = { open = true }) {
+        IconButton(
+            onClick = { open = true },
+            modifier = Modifier.semantics { contentDescription = colorLabel },
+        ) {
             ColorDot(argb = settings.colorArgb, size = 28.dp, selected = false)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -117,13 +124,26 @@ private fun ColorDot(
     onClick: (() -> Unit)? = null,
 ) {
     val ring = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-    var dot = Modifier
+    val dot = Modifier
         .size(size)
         .clip(CircleShape)
         .background(Color(argb))
         .border(if (selected) 3.dp else 1.dp, ring, CircleShape)
-    if (onClick != null) dot = dot.clickable(onClickLabel = label, onClick = onClick)
-    Box(modifier = dot)
+    if (onClick == null) {
+        Box(modifier = dot)
+    } else {
+        // 48dp touch target around the swatch, exposed as a selectable
+        // radio-style control so screen readers announce name + state.
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .semantics { if (label != null) contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(modifier = dot)
+        }
+    }
 }
 
 /** Pick any color with hue / saturation / brightness sliders and a live preview. */
@@ -150,7 +170,7 @@ private fun CustomColorDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(color),
                 )
                 LabeledSlider(stringResource(R.string.hue), hue, 0f..360f) { hue = it }
