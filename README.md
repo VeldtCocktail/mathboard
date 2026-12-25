@@ -5,8 +5,8 @@ Built with Kotlin and Jetpack Compose. The chrome (board list, toolbars, dialogs
 dark-first design-token theme with a light variant following the system setting; the board
 itself stays light paper in both themes so black ink stays visible.
 
-> **Status:** Phase 3 (image export). Later phases add PDF/SVG export, handwriting
-> recognition and LaTeX. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** Phase 3b (PNG, PDF and LaTeX export). Later phases add handwriting
+> recognition. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Features
 
@@ -23,10 +23,20 @@ itself stays light paper in both themes so black ink stays visible.
 - **Stroke width** slider (1 to 24 dp) with a live preview
 - **Clear canvas** with a confirmation dialog (and it can still be undone)
 
-**Export (Phase 3)**
-- **More (⋮) → Export as image…** renders the *whole* board (every stroke, not just the visible
-  part) to a PNG with a **white** or **transparent** background
-- **Save to gallery** (Pictures/MathBoard on Android 10+) or **Share** through the share sheet
+**Export (Phase 3 + 3b)**
+- **More (⋮) → Export…** exports the *whole* board (every stroke, not just the visible part)
+  in one of three formats:
+  - **PNG image** with a **white** or **transparent** background
+  - **PDF document**: vector strokes (not a raster image) on A4, portrait or landscape,
+    with a title/date header; a large board is tiled over several pages at a readable
+    scale instead of being shrunk
+  - **LaTeX source (.tex)**: a compilable document (article + geometry + TikZ) with the
+    board redrawn as TikZ paths — colours, line widths and arrows preserved, optional
+    grid. Compile it with pdfLaTeX (needs the `geometry`, `xcolor` and `tikz` packages).
+    Handwriting stays as ink; it is not recognised or turned into maths
+- **Save** (PNG to the gallery, Pictures/MathBoard on Android 10+; PDF/LaTeX to
+  Downloads/MathBoard) or **Share** through the share sheet
+- Details: [docs/EXPORT.md](docs/EXPORT.md)
 
 **Boards and saving (Phase 2)**
 - Boards are saved automatically as JSON files; reopen, rename or delete them from the home screen
@@ -38,7 +48,7 @@ itself stays light paper in both themes so black ink stays visible.
 checked = they use the selected tool; unchecked = one finger pans, two fingers pan and pinch-zoom.
 A real active stylus (and mouse) always uses the selected tool; a stylus with an eraser end always erases.
 
-- Top bar: back to boards, Draw checkbox, undo, redo, and a ⋮ menu with Export as image and Clear canvas
+- Top bar: back to boards, Draw checkbox, undo, redo, and a ⋮ menu with Export and Clear canvas
 - Bottom toolbar: pen, eraser, arrow (and the curved toggle when Arrow is selected), color, width
 
 ## Requirements
@@ -71,10 +81,9 @@ The format is documented in [docs/FILE_FORMAT.md](docs/FILE_FORMAT.md).
 app/src/main/java/com/example/mathboard/
 ├── canvas/   Stroke model, arrow geometry, viewport, input handling, undo history, canvas composable
 ├── tools/    Tool types and settings, stroke eraser, geometry helpers
-├── export/   Board JSON + file store, image rendering (PNG), gallery saving and sharing (PDF/SVG will join these)
+├── export/   Board JSON + file store, PNG/PDF/LaTeX export, saving (gallery/Downloads) and sharing
 ├── ui/       Activity, app state, board list, board screen, toolbar, theme
-├── recognition/  (planned)
-└── latex/        (planned)
+└── recognition/  (planned)
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
